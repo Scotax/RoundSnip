@@ -1,0 +1,58 @@
+RoundSnip 3.0 for 64-bit Windows
+
+Extract the entire ZIP to a writable folder. Double-click RoundSnip.exe.
+Setup.exe is optional. It installs a separate copy for your Windows user.
+Keep the runtime, models, tools, upstream and .runtime folders with the app.
+No separate Python setup is needed. These builds are unsigned.
+
+For review before export
+Open a file with Browse videos. Choose the game in Studio > Detection.
+Use a standard landscape recording with a visible HUD. Check your player,
+round, kill count and crop before saving. The default keeps the approach
+and plays through the round result. A replay that skips ahead can only
+include what was recorded. Some games and replay layouts may be missed.
+Filter the list and use Select all or Clear to change visible checkmarks.
+Hidden checked items still export. Use Only shown to select just the
+filtered clips in the current recording. Check the total on Export selected.
+
+For unattended batches
+Open Queue, choose Add videos, then Start queue. One scan and one export
+can run together. Close the panel or minimize the window to keep working.
+Pause stops active work. Start queue resumes from cached scans and complete
+clips. An interrupted clip starts again. On opening the app after a restart,
+press Start queue. Double-click a finished job to play it. Queue output is
+grouped by recording in the selected export folder. Set options before
+adding files. Retry uses the latest options. Automatic folder watching in
+Studio > Automation applies to new files while the app is open. Choose a
+dedicated recording folder. Allow 30 seconds after the file stops changing.
+
+For faster exports
+Leave Queue > Encoder on Auto to test the installed video encoders. If
+driver problems persist choose CPU. Live capture remains local OBS only.
+Recorded YouTube and Kick imports require internet access. Use only sources
+you have permission to download and edit.
+
+Detection and editing
+Detailed analysis reads the HUD plus sound levels and can take another
+full pass. Enter the exact attacker name without a #tag to use name matching.
+Medals, headshot and clutch flags, audio peaks and reaction scores are
+heuristics. Loud effects can resemble a reaction. Scores describe evidence,
+not measured accuracy. Use Review to find uncertain clips. The Rank button
+sorts the list. Train personal ranking from checked and unchecked examples
+in Automation. This changes ranking only. Apex uses Aditor events and
+Other uses audio peaks. Those modes do not provide VALORANT round labels.
+
+Editing presets are local. Reopen recordings for detection, waveform and
+timing changes. Use Review exports for the rendered zoom, tracked camera,
+slow motion and final aspect ratio. Captions use Whisper Tiny on the local
+audio mix and produce a matching SRT sidecar when speech is recognized.
+Review captions before publishing. Montages follow the selected clip order.
+
+Privacy and updates
+Video files, settings, analysis, model preferences and job history stay
+in your working copy. Share the clean ZIP instead of copying a used app.
+Updates are opt-in. Set a trusted public GitHub owner/repository in Studio
+> Updates for automatic checks and verified downloads. Install new versions
+yourself. The app never uploads your clips. Back up your work before upgrades.
+
+See THIRD-PARTY.txt for bundled components and sources.

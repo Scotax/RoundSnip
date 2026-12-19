@@ -1,0 +1,5 @@
+[
+  {"id": "speech-1", "t": 2, "type": "quote", "source": "transcript"},
+  {"id": "sound-1", "t": 4.5, "type": "cheer", "source": "audio"},
+  {"id": "scene-1", "t": 8, "type": "cut", "source": "scene", "counted": false}
+]
