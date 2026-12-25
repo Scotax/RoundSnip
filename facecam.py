@@ -43,10 +43,18 @@ def locate(frames):
     if not images:
         return None
     h, w = images[0].shape[:2]
-    detector = cv2.FaceDetectorYN.create(str(ROOT/"models/yunet.onnx"), "", (w, h), .62)
+    import acceleration
+    def make(gpu):
+        if gpu:return cv2.FaceDetectorYN.create(str(ROOT/"models/yunet.onnx"), "", (w,h),.62,.3,5000,cv2.dnn.DNN_BACKEND_OPENCV,cv2.dnn.DNN_TARGET_OPENCL)
+        return cv2.FaceDetectorYN.create(str(ROOT/"models/yunet.onnx"), "", (w,h),.62)
+    try:detector=make(getattr(acceleration,"opencl",False) and cv2.ocl.haveOpenCL() and cv2.ocl.useOpenCL())
+    except cv2.error:detector=make(False)
     candidates = []
     for idx, im in enumerate(images):
-        rows = detector.detect(im)[1]
+        try:rows=detector.detect(im)[1]
+        except cv2.error:
+            detector=make(False)
+            rows=detector.detect(im)[1]
         if rows is None:
             continue
         for row in rows:

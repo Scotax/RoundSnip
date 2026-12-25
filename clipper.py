@@ -1,6 +1,7 @@
 """Local Aditor bridge. Import the functions or run python clipper.py --help."""
 
 import argparse
+import acceleration
 import json
 import math
 import os
@@ -15,8 +16,9 @@ RUNTIME = ROOT / ".runtime"
 TOOLS = ROOT / "tools"
 # The Downloads build carries its own FFmpeg, FFprobe and yt-dlp. The
 # Aditor engine and downloader also start FFmpeg as a child process.
-if (TOOLS / "ffmpeg.exe").is_file():
+if TOOLS.is_dir():
     os.environ["PATH"] = str(TOOLS) + os.pathsep + os.environ.get("PATH", "")
+if (TOOLS / "ffmpeg.exe").is_file():
     os.environ.setdefault("ADITOR_FFMPEG",str(TOOLS/"ffmpeg.exe"))
     os.environ.setdefault("ADITOR_FFPROBE",str(TOOLS/"ffprobe.exe"))
 DEFAULTS = dict(n=3, gap=20, before=8, after=4, max_len=90)
@@ -38,7 +40,7 @@ def _request(cmd, args, progress=None):
     with tempfile.TemporaryFile() as log, subprocess.Popen(
         [_engine(), "ipc"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=log, text=True, encoding="utf-8",
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)|acceleration.priority(),
     ) as proc:
         try:
             proc.stdin.write(wire + "\n")

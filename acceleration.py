@@ -41,3 +41,8 @@ def failed(name,error):
     global last_error
     last_error=f"{name} failed. Retrying on CPU. {str(error)[-220:]}"
     disabled.add(name)
+
+gaming=False
+
+def priority():
+    return getattr(sp,"BELOW_NORMAL_PRIORITY_CLASS",0) if gaming else 0

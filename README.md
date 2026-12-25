@@ -1,47 +1,45 @@
-# RoundSnip 3.0
+# RoundSnip 13.0
 
-Read the [3.0 guide](START-HERE.txt) for the queue, automatic hardware selection, detection options, editing presets and folder watching. See [the upgrade notes](UPGRADE.md) for developer checks and packaging. The source folder excludes personal data and the speech model. The Windows ZIP includes the model.
+A Windows x64 editor for finding, reviewing and exporting gameplay highlights locally. Process a single recording, queue several matches or build a two-camera edit.
 
-# RoundSnip
+**Just want to edit?** Get **RoundSnip-13.0.0-Windows-x64.7z** from the project's Releases page, extract everything and run **RoundSnip.exe**. The source download requires separate dependencies. See the [release guide](RELEASE.md), [privacy guide](PRIVACY.md) and [developer setup](CONTRIBUTING.md).
 
-RoundSnip is a Windows desktop editor that turns VALORANT gameplay into vertical clips. It scans the original recording with [Aditor](https://github.com/ShiQu1218/Aditor), groups likely personal kills, and places the facecam above or below the gameplay. Review detections and adjust framing before saving 1080 × 1920 MP4s locally.
+### First highlight
 
-## Getting started on Windows
+1. Open **AI Studio → Index videos** and choose local recordings.
+2. Use **Highlights** to inspect the evidence, flag mistakes and mark favorites. Under **Accuracy**, compare your expected moments with the selected clips.
+3. Open **Create**. Try “Top 3 vertical clips with slow motion”, choose your canvas, set **Captions** and export locally. For microphone recordings select a voice track in Studio → Editing.
+4. Review the video and its post draft. YouTube is optional and uses your own OAuth client.
 
-Install Python 3.14 x64, Git and FFmpeg with FFprobe, libx264 and AAC. Make sure these commands are available in PowerShell. For online imports and the downloader tests, add [yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases) to PATH. For YouTube also install [Deno](https://deno.com/).
+### Editing and analysis
 
-Open PowerShell in the RoundSnip project folder. Aditor is a separate dependency. This repository does not bundle its source, templates or executable. Fetch the matching version for the templates and test data, then install the Python packages.
+Start the editable Windows app with **Start RoundSnip.cmd**. Use **Ctrl+K** to search commands. Read the [guide](START-HERE.txt) for scanning, troubleshooting and the Google desktop client setup.
 
-```powershell
-git clone --depth 1 --branch v0.4.11 https://github.com/ShiQu1218/Aditor.git upstream/Aditor
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-studio.txt
-```
+Open **Home → AI Studio** to index local files, review missed moments, train personal rankings, plan clips and create two-camera exports. Try **Library and models → GTA VI** and add HUD examples for specific game events. The 518 entries are profiles. Most share activity detection and user-trained examples. Studio works without an account, API key or a running model server. Its local exports bypass automatic YouTube rules. Dialogue indexing is optional.
 
-Choose one way to set up the Aditor engine.
+Use **Home → Plan a batch** for one selection across multiple files or links. Open **Studio → Post details** to customize locally generated topics, titles, descriptions and thumbnail choices. See **Game library** for counter regions, player attribution and context examples.
 
-- **Windows release.** Install 7-Zip and download `Aditor-Setup-0.4.11.exe` from [the official release](https://github.com/ShiQu1218/Aditor/releases/tag/v0.4.11) into your Downloads folder. Run `.\setup-engine.ps1` in PowerShell. The script verifies the checksum and extracts only the engine into `.runtime`.
-- **Build from source.** With Rust stable and the MSVC build tools installed, run `cargo build --locked --release --manifest-path upstream/Aditor/engine/Cargo.toml`. The app finds the release build automatically.
+Use **YouTube → Connect channel** to authorize a channel with your own desktop OAuth client. **After export → Enable for this session** sends newly completed exports. Private review uploads privately. Leave it disabled for local-only editing. The API is optional. Keep authorization data, client files, projects and recording folders out of release archives.
 
-Double-click **Start RoundSnip.cmd** or run `.\.venv\Scripts\python.exe roundsnip.py`. Start with a local widescreen recording that has a visible kill feed. Review the suggestions before export, especially during spectating or when an overlay covers the HUD.
+Use Dashboard to search open clips, recent projects and jobs. See the [13.0 release changes](UPGRADE.md) for selective download, optional local vision review and upload controls. Open Highlights to compare scored clips, review similar moments and teach a named local ranking profile. Ctrl+J opens AI Director. The montage timeline supports one video sequence, a continuous music track and a voiceover.
 
-## Tests
+Batch public recording links and playlists, scan mixed gameplay with 518 profiles or a custom HUD example, and build a local highlight edit. Start with **Add multiple links**, **Game library** or **Auto edit**. Choose **Studio > System > Gaming mode** for a lighter queue while playing.
 
-After setting up the engine and yt-dlp, run the tests from PowerShell.
+Use [Start RoundSnip.cmd](Start%20RoundSnip.cmd) for the editable development copy. See [START-HERE.txt](START-HERE.txt) for current controls and [UPGRADE.md](UPGRADE.md) for packaging and testing. Windows builds now use a portable core and optional Links, Captions and CaptionsLite ZIPs.
 
-```powershell
-.\.venv\Scripts\python.exe -m unittest -v test_studio test_clipper test_links test_review test_rounds test_timing test_replay test_upgrade
-```
+## Earlier technical reference
 
-## Third-party components
+The following 3.0 notes describe the older full bundle. For current shortcuts, saved projects, packaging, available games, preview and editing effects use the 13.0 guide above.
 
-- Aditor v0.4.11 by ShiQu1218 and contributors, pinned to [6e559cb](https://github.com/ShiQu1218/Aditor/tree/6e559cb859cf76880feb78d76efc7afa9dc0fc38). See the [engine manifest](https://github.com/ShiQu1218/Aditor/blob/v0.4.11/engine/Cargo.toml), [GPL license](https://github.com/ShiQu1218/Aditor/blob/v0.4.11/LICENSE) and [third-party notices](https://github.com/ShiQu1218/Aditor/blob/v0.4.11/THIRD_PARTY_NOTICES.md).
-- The [YuNet face detector](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) is included with its [MIT license](models/LICENSE-YuNet.txt).
-- The app uses PySide6, NumPy, OpenCV and FFmpeg. Review the applicable licenses before distributing bundled builds.
+# RoundSnip for Windows
+
+Double-click the **RoundSnip** shortcut in this folder or [Start RoundSnip.cmd](Start%20RoundSnip.cmd). The desktop app is set up here. It uses local source files, records no screen or camera on its own and sends videos only when you authorize YouTube uploads. Leave the project folder, hidden `.venv`, `.runtime`, models, and upstream source together. The shortcut points to this PC's current project path.
+
+The prepared Downloads copy includes the code, tests, model, Aditor, local media tools and a Python environment for this PC. Keep Python 3.14 installed. The folder can run independently of the previous project folder. Share the source-only copy in `outputs/RoundSnip-GitHub` if needed. Keep your video files and local cache private.
 
 ## Import a YouTube or Kick link
 
-Use **Ctrl+V** or right-click and choose **Paste** in the link field on Home to start immediately, or type a link and press **Enter** or **Download & scan**. A dropped link also works. Use a public video you're allowed to download and edit. The app never requests account credentials or uploads clips.
+Use **Ctrl+V** or right-click and choose **Paste** in the link field on Home to start immediately, or type a link and press **Enter** or **Download & scan**. A dropped link also works. Use a public video you're allowed to download and edit. Public imports do not require your YouTube upload authorization.
 
 - For a single YouTube video, replay, Short, or Kick replay or clip, RoundSnip downloads the video and audio into **Recordings**, verifies the media, and runs the normal facecam and VALORANT scan. It prefers up to 1080p60 and keeps the source on disk. The **Recordings** button opens this folder.
 - Paste links to completed videos, Shorts, clips or replays. A YouTube replay shared with a `/live/` URL works once it has finished processing. Channel pages and active broadcasts cannot start a live capture from the link box.
@@ -89,3 +87,87 @@ Keep the original HUD visible and stay on one player's perspective. Cropping, hi
 
 - **OBS on this PC** — Use a scene containing gameplay, an embedded facecam and mixed audio. In RoundSnip choose **OBS capture**, start the local receiver, then send the OBS Custom output to `rtmp://127.0.0.1:19358/live` with stream key `valorant`. This destination feeds RoundSnip locally. If OBS is already broadcasting elsewhere, keep that destination and use a second output or point RoundSnip at the existing live URL.
 - OBS capture keeps the approach, all action, and the result of each qualifying round with the stream’s first audio track. RoundSnip watches overlapping 15-second segments and waits for the score to change before encoding. If no score change is detected for 210 seconds, it starts releasing older kills grouped by time. **Stop** finishes received footage, including a partial round in a detected match. Slow machines or long keyframe intervals can increase the delay. Interrupted connections may lose the unfinished tail. Use **Review exports** for playback.
+
+## Studio setup on a fresh Windows PC
+
+Use Python 3.14 x64 and FFmpeg/FFprobe with libx264 and AAC on PATH. For link imports, put the official [yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases) on PATH. For YouTube, install [Deno](https://deno.com/) on PATH or place `deno.exe` in `.runtime` as on this PC. See [yt-dlp runtime setup](https://github.com/yt-dlp/yt-dlp/wiki/ejs). Follow the Aditor setup below, retain `models/yunet.onnx` with its [MIT notice](models/LICENSE-YuNet.txt), then run from PowerShell.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-studio.txt
+.\.venv\Scripts\python.exe -m unittest -v test_studio test_clipper test_links test_review test_rounds test_timing test_replay test_upgrade
+.\.venv\Scripts\python.exe roundsnip.py
+```
+
+The studio uses PySide6, OpenCV, NumPy and the Aditor engine. Review their redistribution terms and those of your chosen FFmpeg build before shipping an installer. For a direct source walkthrough start with [roundsnip.py](roundsnip.py), [studio_media.py](studio_media.py), [facecam.py](facecam.py) and [live_capture.py](live_capture.py).
+
+## Original landscape CLI and integration API
+
+Double-click **Clip Video.cmd** on Windows or drop one recording onto it. Choose a game and the minimum number of events that make a highlight. Enter clip numbers to export, press Enter for all, or type `q` to keep only the plan. Each run creates its own folder in [outputs](outputs/). The original video stays in place.
+
+For a first test, choose [knocks.mp4](upstream/Aditor/engine/tests/parity/media/knocks.mp4), Apex, and a minimum of **2**. This 12-second detector test contains two knockdowns, at 1 and 6 seconds. Aditor's default of 3 would produce no clips. The commands below run from this project folder in PowerShell.
+
+```powershell
+$sample = 'upstream/Aditor/engine/tests/parity/media/knocks.mp4'
+python clipper.py $sample --game apex --min-events 2 --before 0.5 --after 1 --export
+```
+
+That exports **0.5–7.0 seconds**. For your own match, replace the path below. Omit `--export` to review suggestions without encoding.
+
+```powershell
+python clipper.py "C:\Videos\match.mp4" --game valorant --min-events 2 --export
+```
+
+Scored VALORANT rounds in the landscape command-line tool also run continuously from 6 seconds before the first personal kill through the round result. Use `--short-highlights --before 6 --after 3 --gap 10` for the shorter editing style. Apex, custom timestamp files and the standalone AutoClip API keep their original timing rules.
+
+## What makes a highlight
+
+The bridge calls Aditor's native Rust code. The recorder, Electron editor and live game integration are outside this starter. Analysis works on local files and needs no API key. Aditor calls the suggestions “AI” but uses image matching, tracking and timing rules. It does not understand dialogue or rank funny moments by itself.
+
+1. [Analysis](upstream/Aditor/engine/src/analyze.rs) probes the recording and loads the matching profiles in [templates](upstream/Aditor/templates/). Set `--game apex` or `--game valorant` if auto detection fails. Use `--aspect 4:3` for a game rendered at 4:3.
+2. [Apex](upstream/Aditor/engine/src/derive.rs) uses banner icons, name signatures and spectating intervals to separate real events from duplicates and spectated action. Some assists count. [VALORANT](upstream/Aditor/engine/src/valorant.rs) tracks the kill feed and scoreboard. Kills count toward ordinary clips. Deaths and derived round highlights are separate markers. Covered or moved HUD elements can cause missed events.
+3. [AutoClip](upstream/Aditor/engine/src/autoclip.rs) drops deleted markers, applies counting overrides, sorts by time and groups consecutive events. By default at least 3 must occur with each gap at most 20 seconds. It adds 8 seconds before the first and 4 after the last, bounded by the recording. It splits overly long groups at large gaps, favoring splits that keep enough events on both sides. Overlaps merge if they fit within 90 seconds, otherwise the overlap is divided at its midpoint. Use `--min-events`, `--gap`, `--before`, `--after` and `--max-len` to tune these settings.
+4. [The bridge](clipper.py) saves `plan.json` with source, settings, markers and ranges. It renders selected ranges with local FFmpeg as separate H.264 MP4s with the first audio track encoded as AAC when present. This uses CPU encoding and keeps the original framing. Aditor's desktop editor also has [keyframe copy and compilation modes](upstream/Aditor/app/src/main/export/plan.ts), which this starter omits.
+
+## Use in another app
+
+Python can import the three stages independently. Run them in a worker for a responsive UI. Keep clip IDs paired with the source video since two videos may have the same start times.
+
+```python
+from pathlib import Path
+from clipper import analyze, plan_clips, export_clips
+
+video = Path("upstream/Aditor/engine/tests/parity/media/knocks.mp4")
+doc = analyze(video, game="apex", progress=lambda t, total: print(t, total))
+suggestions = plan_clips(doc["events"], doc["video"]["duration"], n=2)
+# Pass only clips accepted in your UI, with any start/end edits in seconds.
+files = export_clips(video, suggestions[:1], "outputs/my-first-selection")
+```
+
+For Electron, Node or another backend, launch `python clipper.py VIDEO [options]` with an argument array. Read the single JSON object on stdout. It contains `plan` (the manifest path), `clips` and `files`. Progress and errors go to stderr. A successful empty list means no qualifying group. A nonzero exit indicates failure. The [native IPC protocol](upstream/Aditor/engine/src/ipc.rs) is another option if you later remove Python.
+
+### Connect another GitHub project
+
+Have its adapter output a JSON array like [examples/moments.json](examples/moments.json). Each object needs `t` in seconds from the start of the same recording. Optional fields include a unique string `id`, `type`, `source`, `score` and `counted` (default true for external markers). Choose the moments worth counting in the adapter. Scores alone have no effect on grouping. Deduplicate the same moment reported by multiple tools before combining their markers.
+
+```powershell
+# Use only another detector's markers. This also works with non-game video.
+python clipper.py $sample --events examples/moments.json --min-events 2 --before 1 --after 1 --export
+
+# Combine them with game detections. Repeat --add-events for more tools.
+python clipper.py $sample --game apex --add-events examples/moments.json --min-events 3
+```
+
+A prior `plan.json` also works with `--events` for regrouping. To render hand-edited ranges directly, pass the saved `clips` list to `export_clips`. Choose a fresh folder to avoid collisions. Plans contain local paths and event data. Native caches under `.runtime/cache` can include HUD signatures. Keep them private. Use `--force` to rerun detection.
+
+## Setup and source
+
+This workspace already has the release engine and source tree. To recreate it on Windows use Python 3.11+, FFmpeg with libx264 and AAC, and FFprobe on PATH. The picker uses Tkinter. No pip packages are required.
+
+- Keep [ShiQu1218/Aditor v0.4.11](https://github.com/ShiQu1218/Aditor/releases/tag/v0.4.11) in `upstream/Aditor`, including templates. For a fresh folder use `git clone --depth 1 --branch v0.4.11 https://github.com/ShiQu1218/Aditor.git upstream/Aditor`.
+- To build from source with Rust stable, run `cargo build --locked --release --manifest-path upstream/Aditor/engine/Cargo.toml`. The bridge prefers this build over the extracted binary.
+- Alternatively place the official `Aditor-Setup-0.4.11.exe` in Downloads and run `.\setup-engine.ps1` with 7-Zip installed. It checks the [release asset digest](https://api.github.com/repos/ShiQu1218/Aditor/releases/tags/v0.4.11) and extracts only the verified engine to `.runtime/aditor.exe` without launching the installer.
+- Explicit executable paths can be supplied through `ADITOR_ENGINE`, `ADITOR_FFMPEG` and `ADITOR_FFPROBE`. Aditor's minimal bundled FFmpeg lacks libx264, so use a build with that encoder for export.
+- Run `python -m unittest -v test_clipper`. Tests cover all 16 upstream AutoClip cases, the Apex test video, a VALORANT HUD strip placed in a synthetic recording with audio, JSON markers and output protection. These fixtures do not establish accuracy on a full match.
+
+**Distribution.** Aditor is by ShiQu1218 and contributors. Its [engine manifest](upstream/Aditor/engine/Cargo.toml) specifies GPL-3.0-or-later. Retain the [license](upstream/Aditor/LICENSE) and [third-party notices](upstream/Aditor/THIRD_PARTY_NOTICES.md). Before distributing the engine, plan for corresponding source under GPL section 6. Review sections 4–6 and the licenses of other integrations before shipping a combined product. Running a subprocess alone does not settle which parts constitute a combined work. The original RoundSnip code has no separate public license declaration in this snapshot.

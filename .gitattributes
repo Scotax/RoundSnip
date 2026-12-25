@@ -1,0 +1,10 @@
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.sha256 text eol=lf
+/upstream/** -text
+*.ico binary
+*.png binary
+*.mp4 binary

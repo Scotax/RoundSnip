@@ -15,8 +15,8 @@ from urllib.parse import urlsplit, parse_qs
 from studio_media import ROOT, HIDDEN, Cancelled, probe
 
 RECORDINGS = ROOT / "Recordings"
-SOCIAL = ("youtube.com", "youtu.be", "kick.com")
-META = "%(.{id,title,live_status,is_live,availability,age_limit,filesize_approx,filesize})j"
+SOCIAL = ("youtube.com", "youtu.be", "kick.com", "twitch.tv")
+META = "%(.{id,title,live_status,is_live,availability,age_limit,filesize_approx,filesize,channel,uploader,upload_date,channel_id,duration})j"
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,9 @@ class Source:
     url: str
     site: str
     path: Path | None = None
+    channel: str = ''
+    date: str = ''
+    title: str = ''
 
 
 def domain(host, name):
@@ -33,13 +36,13 @@ def domain(host, name):
 def parse_link(value):
     raw = value.strip()
     if not raw or any(c.isspace() for c in raw) or "\\" in raw:
-        raise ValueError("Paste one YouTube or Kick video link.")
+        raise ValueError("Paste one YouTube, Twitch or Kick video link.")
     if "://" not in raw:
         raw = "https://" + raw
     u = urlsplit(raw)
     host = (u.hostname or "").lower()
     if u.scheme not in ("https","http") or u.username is not None or u.port is not None:
-        raise ValueError("Use a public YouTube or Kick link without account details.")
+        raise ValueError("Use a public YouTube, Twitch or Kick link without account details.")
     path = u.path.strip("/")
     query = parse_qs(u.query)
     if host in ("youtube.com","www.youtube.com","m.youtube.com","music.youtube.com","youtu.be","www.youtu.be"):
@@ -54,6 +57,8 @@ def parse_link(value):
         if not re.fullmatch(r"[a-zA-Z0-9_-]{11}",code):
             raise ValueError("Paste a YouTube video, finished replay or Short. Channel links cannot be downloaded.")
         return Source("https://www.youtube.com/watch?v="+code,"YouTube")
+    if host in ("twitch.tv","www.twitch.tv") and re.fullmatch(r"videos/[0-9]{3,22}",path):
+        return Source("https://www.twitch.tv/"+path,"Twitch")
     if host in ("kick.com","www.kick.com"):
         if re.fullmatch(r"[\w-]+",path) and path not in ("videos","video","search","categories","auth","clips"):
             clip = query.get("clip",[""])[0]
@@ -63,7 +68,7 @@ def parse_link(value):
         elif not re.fullmatch(r"(?:[\w-]+/(?:videos/[\w-]+|clips/clip_[\w-]+)|video/[\w-]+)",path):
             raise ValueError("Use a Kick clip or replay like kick.com/channel/videos/video-id.")
         return Source("https://kick.com/"+path, "Kick")
-    raise ValueError("Only recorded YouTube and Kick video links are accepted.")
+    raise ValueError("Use a recorded YouTube, Twitch or Kick video.")
 
 
 def command():
@@ -167,7 +172,22 @@ def _progress(row,emit):
     emit("status","Downloading   "+text)
 
 
-def import_link(value,emit,stop,folder=None):
+def section(text):
+    if not text.strip():return None
+    def seconds(field):
+        fields=field.strip().split(":")
+        if not 1<=len(fields)<=3 or any(not re.fullmatch(r"[0-9]{1,6}",p) for p in fields):raise ValueError
+        if any(int(p)>=60 for p in fields[1:]):raise ValueError
+        return sum(int(n)*60**i for i,n in enumerate(reversed(fields)))
+    try:
+        a,b=map(seconds,text.split("-"))
+        if b<=a or b>604800:raise ValueError
+        return a,b
+    except ValueError:raise ValueError("Use a time range like 00:02:00-00:05:30 or leave it blank.")
+
+def import_link(value,emit,stop,folder=None,options=None):
+    options=options or {}
+    window=section(options.get("window",""))
     source=parse_link(value)
     emit("status",f"Checking {source.site} link…")
     info=identify(source,stop)
@@ -181,6 +201,12 @@ def import_link(value,emit,stop,folder=None):
     folder.mkdir(parents=True,exist_ok=True)
     slug=re.sub(r"[^a-zA-Z0-9_-]","_",str(info["id"]))[:60]
     title=re.sub(r"[^\w .-]","",str(info.get("title") or ""))[:54].strip(" .")
+    quality=options.get("quality","1080p")
+    height={"480p":480,"720p":720,"1080p":1080,"1440p":1440,"2160p":2160}.get(quality,1080)
+    if height!=1080:slug+=f"-{height}p"
+    if window:slug+=f"-{window[0]}-{window[1]}s"
+    channel=str(info.get("channel") or info.get("uploader") or "")[:80]
+    date=str(info.get("upload_date") or "")[:8]
     stem=f"{source.site} {slug} - {title or 'Recording'}"
     # A successful import always has a verified final MKV. Partial files stay in
     # a separate directory for yt-dlp to resume, never in the recording list.
@@ -188,22 +214,27 @@ def import_link(value,emit,stop,folder=None):
     if target.is_file():
         probe(target)
         emit("status","Opening the previously downloaded recording…")
-        return Source(source.url,source.site,path=target)
+        return Source(source.url,source.site,target,channel,date,title)
     size=info.get("filesize") or info.get("filesize_approx") or 0
+    if window and info.get("duration"):
+        if window[0]>=float(info["duration"]):raise ValueError("The requested start is beyond this video.")
+        size*=min(1,(window[1]-window[0])/float(info["duration"]))
     if shutil.disk_usage(folder).free < 2*size+512*1024**2:
         raise RuntimeError("Not enough free space to download and combine this video.")
     work=folder/".incoming"
     work.mkdir(exist_ok=True)
-    args=command()+[
+    limit=options.get("bandwidth","Unlimited")
+    args=command()+(["--limit-rate",limit] if limit in ("1M","2M","5M","10M","20M") else [])+[
         "--no-simulate","--match-filters","!is_live","--no-overwrites","--continue",
         "--abort-on-unavailable-fragments","--windows-filenames","--newline","--progress",
         "--progress-delta","0.4","--no-colors","--progress-template",
         "download:DL|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
         "--print","after_move:DONE:%(filepath)s",
         "--paths",str(work),"-o",f"{source.site}-{slug}.%(ext)s",
-        "-f","bv[height<=1080]+ba/b[height<=1080]/bv+ba/b/bv",
-        "-S","res:1080,fps:60,vcodec:h264","--merge-output-format","mkv",
+        "-f",f"bv[height<=?{height}]+ba/b[height<=?{height}]/bv[height<=?{height}]",
+        "-S",f"res:{height},fps:60,vcodec:h264","--merge-output-format","mkv",
         "--remux-video","mkv","--",source.url]
+    if window:args[-2:-2]=["--download-sections",f"*{window[0]}-{window[1]}","--force-keyframes-at-cuts"]
     staged=None
     emit("status",f"Downloading {source.site}   ·   {title}")
     for row in lines(args,stop):
@@ -222,4 +253,4 @@ def import_link(value,emit,stop,folder=None):
     if target.exists():
         raise FileExistsError("A recording already exists at this destination.")
     staged.rename(target)
-    return Source(source.url,source.site,path=target)
+    return Source(source.url,source.site,target,channel,date,title)

@@ -40,9 +40,24 @@ def run(args, timeout=30):
     return p.stdout
 
 
+# Cache small probe results only. Never retain frames, file handles or mutable project state.
+from copy import deepcopy
+from functools import lru_cache
+
 def probe(path):
-    meta = json.loads(run([PROBE, "-v", "error", "-show_entries",
-        "format=duration,format_name:stream=codec_type,width,height,avg_frame_rate,r_frame_rate,codec_name,duration:stream_tags=title",
+    try:
+        p=Path(path).resolve()
+        info=p.stat()
+    except OSError:return _probe(path)
+    return deepcopy(_probe_cached(str(p),info.st_size,info.st_mtime_ns,info.st_ino,PROBE))
+
+@lru_cache(maxsize=192)
+def _probe_cached(path,size,modified,identity,tool):
+    return _probe(path)
+
+def _probe(path):
+    meta = json.loads(run([PROBE, "-v", "error", "-show_data_hash","sha256","-show_entries",
+        "format=duration,format_name:stream=codec_type,width,height,avg_frame_rate,r_frame_rate,codec_name,duration,time_base,profile,level,extradata_hash,pix_fmt,sample_rate,channels,channel_layout,sample_aspect_ratio,color_space,color_range,color_transfer,color_primaries:stream_tags=title:stream_side_data=rotation",
         "-of", "json", str(path)]))
     v = next((s for s in meta["streams"] if s["codec_type"] == "video"), None)
     duration = float(meta.get("format", {}).get("duration", 0))
@@ -57,14 +72,16 @@ def probe(path):
               for s in meta["streams"] if s["codec_type"] == "audio"]
     return dict(width=v["width"], height=v["height"], duration=duration, rate=rate,
                 fps=float(Fraction(rate)), audio=tracks, codec=v["codec_name"],
-                container=meta["format"]["format_name"])
+                container=meta["format"]["format_name"],
+                signature=[{k:v for k,v in stream.items() if k not in ("duration","tags")}
+                           for stream in meta["streams"]])
 
 
 def snapshot(path, at, width=960):
     seek = max(0, at-5)
     return run([FF, "-v", "error", "-nostdin", "-ss", f"{seek:.6f}", "-i", str(path),
                 "-ss", f"{max(0, at-seek):.6f}",
-                "-frames:v", "1", "-vf", f"scale={width}:-2", "-q:v", "2",
+                "-frames:v", "1", "-vf", f"scale={width}:-2", "-threads", "1", "-q:v", "2",
                 "-c:v", "mjpeg", "-f", "image2pipe", "-"])
 
 
@@ -294,6 +311,10 @@ def open_span(args, path, meta, start, duration, rate, frames, decoder):
 def filters(layout, meta, cam_meta, marks, source, clocks, feed_until=math.inf, fx=None, origin=0):
     fx=fx or {}
     g = layout.geometry(meta,fx.get("height",1920))
+    if fx.get("focus") and not layout.camera:
+        _,y,w,h=g["game"]
+        x=even(max(0,min(meta["width"]-w,meta["width"]*float(fx["focus"])-w/2)))
+        g["game"]=(x,y,w,h)
     inputs = ["base"]
     stages = [f"[{source}:v:0]{clocks[source][0]}[timed]"]
     if layout.feed_w:
@@ -304,8 +325,26 @@ def filters(layout, meta, cam_meta, marks, source, clocks, feed_until=math.inf, 
         stages.append(f"[timed]split={len(inputs)}" + "".join(f"[{i}]" for i in inputs))
     else:
         stages.append("[timed]null[base]")
-    stages.append(f"[base]{crop(g['game'])},scale=1080:{g['gh']},setsar=1[baseaim]")
-    if marks and fx.get("zoom"):
+    game_crop=crop(g["game"])
+    if fx.get("follow") and not layout.camera and fx.get("focus"):
+        start,pts=fx["follow"]
+        # Ease toward motion in the verified window, then return to the anchor.
+        step=2.5/len(pts)
+        timeline=[(start-.55,x)]
+        for i,point in enumerate(pts):
+            tx=max(0,min(meta["width"]-w,point*meta["width"]-w/2))
+            timeline.append((start+step*(i+.5),round(x+.45*(tx-x))))
+        timeline.append((start+3.05,x))
+        terms=[str(x)]
+        for (a,prev),(b,pos) in zip(timeline,timeline[1:]):
+            terms.append(f"({pos-prev})*clip((t-({a-origin:.4f}))/{b-a:.4f},0,1)")
+        game_crop=f"crop={w}:{h}:'{'+'.join(terms)}':{y}"
+    stages.append(f"[base]{game_crop},scale=1080:{g['gh']},setsar=1[baseaim]")
+    if marks and fx.get("zoom") and fx.get("smooth"):
+        pulses="+".join(f"max(0,1-abs(t-{t:.4f})/0.54)" for t in marks[:16])
+        zoom=f"1+0.09*min(1,{pulses})"
+        stages.append(f"[baseaim]scale=w='2*ceil(540*({zoom}))':h='2*ceil({g['gh']//2}*({zoom}))':eval=frame,crop=1080:{g['gh']},setsar=1[aim]")
+    elif marks and fx.get("zoom"):
         gate="+".join(f"between(t,{m-.38:.4f},{m+.52:.4f})" for m in marks)
         stages+=["[baseaim]split[still][punch]",
                  f"[punch]crop=980:{even(g['gh']*980/1080)},scale=1080:{g['gh']},setsar=1[pushed]",
@@ -332,6 +371,9 @@ def filters(layout, meta, cam_meta, marks, source, clocks, feed_until=math.inf, 
         stages.append(order + "vstack=inputs=2:shortest=1,setsar=1[v]")
     else:
         stages.append("[play]null[v]")
+    if fx and fx.get("voice13"):
+        __import__("creator13").balance(stages,source,clocks,fx,len(meta["audio"]))
+        return ";".join(stages),True
     tracks = [(source, i) for i in range(len(meta["audio"]))]
     if cam_meta:
         tracks += [(source+1, i) for i in range(len(cam_meta["audio"]))]
@@ -344,16 +386,20 @@ def filters(layout, meta, cam_meta, marks, source, clocks, feed_until=math.inf, 
         label = f"[a{len(labels)}]"
         stages.append(f"[{src}:a:{channel}]{clocks[src][1]},volume={level/100:.3f}{label}")
         labels.append(label)
+    if len(labels)==2 and fx.get("duck"):
+        stages.extend(["[a1]asplit[voice][side]",
+                       "[a0][side]sidechaincompress=threshold=0.035:ratio=6:attack=18:release=350[quiet]"])
+        labels=["[quiet]","[voice]"]
     if labels:
         mixer = "amix=inputs=2:duration=longest:normalize=0," if len(labels) == 2 else ""
         stages.append("".join(labels) + mixer + "alimiter=limit=0.97:level=false:latency=1[outa]")
     return ";".join(stages), bool(labels)
 
 
-def encode(args, seconds, progress, stop):
+def encode(args, seconds, progress, stop, cwd=None):
     with tempfile.TemporaryFile() as errors, sp.Popen(
         [FF, "-v", "error", "-nostdin", "-n", "-progress", "pipe:1", "-nostats", *args],
-        stdout=sp.PIPE, stderr=errors, creationflags=HIDDEN) as p:
+        stdout=sp.PIPE, stderr=errors, creationflags=HIDDEN|acceleration.priority(), cwd=cwd) as p:
         try:
             for line in p.stdout:
                 if stop and stop.is_set():
@@ -432,7 +478,9 @@ def render(path, meta, layout, start, end, output, progress=None, stop=None, *,
         if landscape:
             sound = bool(meta["audio"])
             stages.append(f"[{src}:v:0]{clocks[src][0]},pad=ceil(iw/2)*2:ceil(ih/2)*2[v]")
-            if sound:
+            if fx.get("voice13"):
+                __import__("creator13").balance(stages,src,clocks,fx,len(meta["audio"]))
+            elif sound:
                 stages.append(f"[{src}:a:0]{clocks[src][1]}[outa]")
         else:
             graph, sound = filters(layout, meta, cam_meta, [t-a for t in marks if a <= t <= b],
@@ -451,10 +499,18 @@ def render(path, meta, layout, start, end, output, progress=None, stop=None, *,
         from editing import slow_finish
         final=sum(max(0,min(b,marks[-1])-a) for a,b in spans)
         duration=slow_finish(stages,final,duration,meta["rate"],sound)
+    if not landscape:
+        from creator import overlays
+        overlays(stages,fx,spans,marks,layout,meta)
+    from finishing import filters as finish_filters
+    sound=finish_filters(stages,args,fx,len(spans)*(2 if cam_meta else 1),duration,sound)
     args += ["-filter_complex", ";".join(stages), "-map", "[v]"]
     if sound:
         args += ["-map", "[outa]"]
     codec = acceleration.profile(hardware)
+    if fx.get("eco") and hardware=="CPU":
+        codec += ["-threads","2"]
+        args[0:0]=["-filter_complex_threads","2"]
     args += ["-t", f"{duration:.6f}", "-map_metadata", "-1", "-map_chapters", "-1",
              *codec, "-pix_fmt", "yuv420p",
              "-r", meta["rate"], "-fps_mode", "cfr", "-c:a", "aac", "-ar", "48000",
@@ -462,6 +518,11 @@ def render(path, meta, layout, start, end, output, progress=None, stop=None, *,
     if output.exists():
         return False
     tmp = output.with_name(uuid.uuid4().hex+".part.mp4")
+    record=clipper.RUNTIME/"incomplete9"/(tmp.name+".json")
+    try:
+        record.parent.mkdir(exist_ok=True,parents=True)
+        record.write_text(json.dumps([str(tmp.resolve()),os.getpid()]),encoding="utf-8")
+    except OSError:pass
     try:
         try:
             encode(args+[str(tmp)], duration, progress, stop)
@@ -483,6 +544,8 @@ def render(path, meta, layout, start, end, output, progress=None, stop=None, *,
         return True
     finally:
         tmp.unlink(missing_ok=True)
+        try:record.unlink(missing_ok=True)
+        except OSError:pass
 
 
 def output_path(folder, source, clip, layout, landscape=False, fx=None):

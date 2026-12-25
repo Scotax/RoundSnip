@@ -168,16 +168,16 @@ class Upgrade(unittest.TestCase):
     def test_update_channel(self):
         import updater,io,hashlib
         with self.assertRaises(ValueError):updater.latest("not/a/channel",threading.Event())
-        name="RoundSnip-3.1.0-Windows-x64.zip"
+        name="RoundSnip-13.1.0-Windows-x64.zip"
         blob=b"test bundle"
-        asset={"name":name,"size":len(blob),"browser_download_url":"https://github.com/test/repo/releases/download/v3.1.0/"+name,
+        asset={"name":name,"size":len(blob),"browser_download_url":"https://github.com/test/repo/releases/download/v13.1.0/"+name,
                "digest":"sha256:"+hashlib.sha256(blob).hexdigest()}
         def request(value,**kw):
             if isinstance(value,str):
                 response=io.BytesIO(blob)
                 response.url=value
                 return response
-            return io.BytesIO(json.dumps(dict(tag_name="v3.1.0",assets=[asset])).encode())
+            return io.BytesIO(json.dumps(dict(tag_name="v13.1.0",assets=[asset])).encode())
         with patch("updater.urlopen",side_effect=request):
             self.assertEqual(updater.latest("test/repo",threading.Event()).read_bytes(),blob)
             asset["digest"]="sha256:"+"0"*64

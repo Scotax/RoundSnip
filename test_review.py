@@ -11,7 +11,8 @@ from unittest import TestCase,mock
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtCore import Qt,QSettings,QTimer
 from PySide6.QtWidgets import QCheckBox,QSpinBox
-from PySide6.QtTest import QTest
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QEvent, QCoreApplication
 
 from roundsnip import RoundSnip,create_app,Recording
 from review_player import ReviewPlayer, saved_title, saved_order
@@ -256,7 +257,8 @@ class TestReview(TestCase):
                      mock.patch.object(w,"alert") as error:
                     self.app.clipboard().setText("https://kick.com/player/videos/12345678-1234-1234-a234-123456789abc")
                     w.link.setFocus()
-                    QTest.keyClick(w.link,Qt.Key.Key_V,Qt.KeyboardModifier.ControlModifier)
+                    for event in (QEvent.Type.KeyPress,QEvent.Type.KeyRelease):
+                        QCoreApplication.sendEvent(w.link,QKeyEvent(event,Qt.Key.Key_V,Qt.KeyboardModifier.ControlModifier,"v"))
                     self.assertEqual(w.kind,"link")
                     until=time.monotonic()+60
                     while w.task and time.monotonic()<until:

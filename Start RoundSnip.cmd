@@ -1,12 +1,25 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if not exist ".venv\Scripts\pythonw.exe" goto missing
-if not exist ".runtime\aditor.exe" if not exist "upstream\Aditor\engine\target\release\aditor.exe" if not defined ADITOR_ENGINE goto missing
-".venv\Scripts\python.exe" -c "import PySide6.QtMultimedia,cv2,clipper;clipper._engine()" || goto missing
-start "" ".venv\Scripts\pythonw.exe" "roundsnip.py" %*
+set "BIN=runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=outputs\Windows\RoundSnip 13.0.0\runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=outputs\Windows\RoundSnip 12.0.0\runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=outputs\Windows\RoundSnip 10.0.0\runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=outputs\Windows\RoundSnip 9.0.0\runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=outputs\Windows\RoundSnip 8.0.0\runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=outputs\Windows\RoundSnip 7.0.0\runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=outputs\Windows\RoundSnip 6.0.0\runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=outputs\Windows\RoundSnip 4.0.0\runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=outputs\Windows\RoundSnip 3.0.0\runtime"
+if not exist "%BIN%\pythonw.exe" set "BIN=.venv\Scripts"
+if not exist "%BIN%\pythonw.exe" goto missing
+if /I "%~1"=="--check" (
+    "%BIN%\python.exe" -B dev_boot.py --check
+    exit /b
+)
+start "" "%BIN%\pythonw.exe" -B "%~dp0dev_boot.py" %*
 exit /b 0
 :missing
-echo RoundSnip could not find the studio components. See README.md for setup.
+echo RoundSnip could not find its runtime. See START-HERE.txt.
 pause
 exit /b 1
