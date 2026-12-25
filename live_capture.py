@@ -46,21 +46,26 @@ class Rolling:
         self.destination = destination
         self.notify = notify
         self.layout = layout
-        self.settings = settings
+        self.settings = {k:v for k,v in settings.items() if k!="game12"}
+        self.game12=settings.get("game12","VALORANT")
         self.auto = auto
         self.consumed = 0.
         self.in_match = False
         self.count = 0
         self.buffer = []
+        self.bookmarks=None
         self.session = datetime.now().strftime("%Y%m%d-%H%M%S")+"-"+uuid.uuid4().hex[:4]
 
-    def scan(self, entries):
+    def join(self, entries):
         listing = self.folder/"join.txt"
         listing.write_text("".join(f"file '{p.name}'\n" for p, _, _ in entries), encoding="ascii")
         window = self.folder/"window.mkv"
         run([FF, "-v", "error", "-nostdin", "-y", "-f", "concat", "-i", str(listing),
              "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", str(window)], 90)
-        meta = probe(window)
+        return window,probe(window)
+
+    def scan(self, entries):
+        window,meta=self.join(entries)
         doc = clipper.analyze(window, "valorant", hwaccel=True, force=True, cache_dir=self.folder/"cache")
         return window, meta, doc
 
@@ -102,12 +107,61 @@ class Rolling:
         self.consumed = offset + max([cutoff] + [c["marks"][-1]+.45 for c in clips])
         return clips
 
+    def highlights12(self,end,final,game):
+        import threading,games,scout,topics10
+        from types import SimpleNamespace
+        # Use a bounded window with enough context on both sides. Keep older
+        # segments solely for explicit bookmarks, never feed them through twice.
+        entries=self.buffer[-3:]
+        video,meta=self.join(entries)
+        origin=entries[0][1]
+        length=meta["duration"]
+        self.notify("live_frame",(snapshot(video,length*.72),meta,self.layout))
+        if self.auto:
+            rect=find(video,length)
+            if rect:self.layout.camera,self.layout.mode,self.auto=rect,"embedded",False
+        if game!="Bookmarks only":
+            stop=threading.Event()
+            pack=games.current(game)
+            hits,levels=games.scan(video,meta,pack,stop,self.notify,True,"Fast")
+            opt=dict(game=game,reaction=True,verify10=True,speed="Performance",adapt=True)
+            r=SimpleNamespace(path=video,meta=meta,profile=opt,levels=levels,detected_camera=self.layout.camera)
+            scout.apply(r,hits,stop,self.notify)
+            until=end if final else end-min(6,length*.3)
+            for c in hits:
+                at=origin+c["peak"]
+                if at<self.consumed or at>until or not c.get("checked") or c.get("excluded"):continue
+                if at-getattr(self,"last12",-100)<7:continue
+                if not c.get("template") and (c.get("detection",0)<45 or c.get("quiet_screen")):continue
+                name=self.destination/f"Live_{self.session}_{self.count+1:03d}.mp4"
+                render_clip(video,meta,self.layout,c,name)
+                topics10.finish(name,c,dict(game=game))
+                self.count+=1;self.last12=at
+                self.notify("saved",name)
+            self.consumed=max(self.consumed,until)
+        while len(self.buffer)>3 and self.buffer[0][2]<end-120:
+            old,_,_=self.buffer.pop(0);old.unlink(missing_ok=True)
+        self.notify("status",f"{game}  ·  {round(end)} s  ·  {self.count} saved")
+
     def process(self, entry, final=False):
         if entry:
             self.buffer.append(entry)
         if not self.buffer:
             return
         end = self.buffer[-1][2]
+        if self.bookmarks:
+            while not self.bookmarks.empty():
+                seconds=self.bookmarks.get()
+                chosen=[row for row in self.buffer if row[2]>end-seconds]
+                window,meta=self.join(chosen)
+                clip=dict(start=max(0,meta["duration"]-seconds),end=meta["duration"],marks=[])
+                name=self.destination/f"Replay_{self.session}_{self.count+1:03d}.mp4"
+                render_clip(window,meta,self.layout,clip,name)
+                __import__("topics10").finish(name,clip,dict(game=getattr(self,"game12","Gameplay")))
+                self.count+=1
+                self.notify("saved",name)
+        game=getattr(self,"game12","VALORANT")
+        if game!="VALORANT":return self.highlights12(end,final,game)
         self.notify("status", f"Watching for round end   ·   {round(end)} s   ·   {self.count} saved")
         # Most scans only need recent footage. Re-read the complete round
         # when it closes, so overlapping scans never duplicate a kill.
@@ -130,20 +184,23 @@ class Rolling:
             name = self.destination / f"Live_{stamp}.mp4"
             render_clip(window, meta, self.layout, clip, name)
             self.count += 1
+            __import__("topics10").finish(name,clip,dict(game="VALORANT"))
             self.notify("saved", name)
         # Leave pre-roll for the score glyph and any lingering feed rows.
-        while len(self.buffer) > 1 and self.buffer[0][2] <= self.consumed-10:
+        while len(self.buffer) > 1 and self.buffer[0][2] <= min(self.consumed-10,end-120 if self.bookmarks is not None else end):
             old, _, _ = self.buffer.pop(0)
             old.unlink(missing_ok=True)
 
 
-def capture(source, destination, layout, notify, settings, stop, auto=True, segment_time=15):
+def capture(source, destination, layout, notify, settings, stop, auto=True, segment_time=15, bookmarks=None):
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
     clipper.RUNTIME.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=clipper.RUNTIME) as tmp:
         folder = Path(tmp)
         rolling = Rolling(folder, destination, layout, notify, settings, auto)
+        rolling.bookmarks=bookmarks
+        rolling.game12=settings.get("game12","VALORANT")
         notify("status", "Waiting for OBS…" if source == OBS else "Connecting to stream…")
         cmd = capture_args(source, folder, segment_time,stop)
         with sp.Popen(cmd, stdin=sp.PIPE, stdout=sp.DEVNULL, stderr=sp.DEVNULL, creationflags=HIDDEN) as p:
