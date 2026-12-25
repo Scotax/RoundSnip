@@ -2,6 +2,7 @@
 from pathlib import Path
 import os,ctypes,json,time,shutil,subprocess as sp
 import numpy as np
+from functools import lru_cache
 from studio_media import EXTS,HIDDEN,clip_marks,clip_length,probe
 import clipper
 from signals_hud import save
@@ -46,11 +47,13 @@ class Intake:
 def features(c):
     return [1.,min(6,len(clip_marks(c)))/5,min(120,clip_length(c))/100,
             float(c.get("clutch",False)),float(c.get("ace",False)),
-            min(c.get("heads",0),5)/5,c.get("confidence",.7),float(c.get("reaction",False))]
+            min(c.get("heads",0),5)/5,c.get("confidence",.7),float(c.get("reaction",False)),
+            c.get("motion_strength",0)/2,c.get("sound_strength",0)/2,c.get("hud_strength",0)/2,
+            float(c.get("template",False)),c.get("opponents",0)/5]
 
 def train(clips):
     # Explicit opt-in. Only feature vectors and include/exclude labels are stored.
-    data=[(features(c),int(c["checked"])) for c in clips if c.get("marks")]
+    data=[(features(c),int(c["checked"])) for c in clips if c.get("marks") or "peak" in c]
     if len(data)<4 or len({y for x,y in data})<2:
         raise ValueError("Review at least four clips. Include some and uncheck some before training.")
     x,y=map(np.array,zip(*data))
@@ -61,10 +64,18 @@ def train(clips):
     save(clipper.RUNTIME/"preferences-model.json",weights.tolist())
     return len(y)
 
+@lru_cache(maxsize=6)
+def model(path,mtime):
+    return json.loads(path.read_text())
+
 def predicted(c):
     try:
-        w=json.loads((clipper.RUNTIME/"preferences-model.json").read_text())
-        return float(np.dot(w,features(c)))
+        file=clipper.RUNTIME/"preferences-model.json"
+        w=model(file,file.stat().st_mtime_ns)
+        # The first eight features match the 4.0 model.
+        vector=features(c)
+        if len(w) not in (8,len(vector)):return c.get("rank",0)
+        return float(np.dot(w,vector[:len(w)]))
     except (OSError,TypeError,ValueError):return c.get("rank",0)
 
 def resources(last):
@@ -87,8 +98,37 @@ def gpu_load():
     exe=shutil.which("nvidia-smi")
     if exe:
         try:
-            r=sp.run([exe,"--query-gpu=utilization.gpu","--format=csv,noheader,nounits"],
+            r=sp.run([exe,"--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu","--format=csv,noheader,nounits"],
                       capture_output=True,timeout=4,creationflags=HIDDEN)
-            return f"GPU {int(r.stdout.splitlines()[0])}%"
+            load,used,total,temp=r.stdout.splitlines()[0].split(b",")
+            degrees=f"   ·   {int(temp)}°C" if temp.strip().isdigit() else ""
+            return f"GPU {int(load)}%  ·  VRAM {int(used)}/{int(total)} MB"+degrees
         except (OSError,ValueError,IndexError,sp.TimeoutExpired):pass
     return ""
+
+def low_memory():
+    if os.name!="nt":return False
+    class Memory(ctypes.Structure):
+        _fields_=[("size",ctypes.c_uint32),("load",ctypes.c_uint32)]+[(f"field{i}",ctypes.c_uint64) for i in range(7)]
+    m=Memory()
+    m.size=ctypes.sizeof(m)
+    return bool(ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) and
+                (m.load>=85 or m.field1<1500*1024**2))
+
+def fullscreen():
+    if os.name!="nt":return False
+    from ctypes import wintypes
+    u=ctypes.windll.user32
+    u.GetForegroundWindow.restype=wintypes.HWND
+    h=u.GetForegroundWindow()
+    if not h:return False
+    h=wintypes.HWND(h)
+    pid=wintypes.DWORD()
+    u.GetWindowThreadProcessId(h,ctypes.byref(pid))
+    if pid.value==os.getpid():return False
+    name=ctypes.create_unicode_buffer(128)
+    u.GetClassNameW(h,name,128)
+    if name.value in ("Progman","WorkerW","Shell_TrayWnd"):return False
+    rect=wintypes.RECT()
+    return bool(u.GetWindowRect(h,ctypes.byref(rect)) and rect.left<=0 and rect.top<=0 and
+                rect.right>=u.GetSystemMetrics(0) and rect.bottom>=u.GetSystemMetrics(1))
