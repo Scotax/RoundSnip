@@ -1,58 +1,596 @@
-RoundSnip 3.0 for 64-bit Windows
+RoundSnip 13.0 for Windows x64
 
-Extract the entire ZIP to a writable folder. Double-click RoundSnip.exe.
-Setup.exe is optional. It installs a separate copy for your Windows user.
-Keep the runtime, models, tools, upstream and .runtime folders with the app.
-No separate Python setup is needed. These builds are unsigned.
+First run
+If your editable folder was upgraded, save any open edits, close the old
+app and reopen Start RoundSnip.cmd. There is no need to install a second
+copy. For a fresh computer, extract Full with 7-Zip to a writable folder
+and run RoundSnip.exe. Lite reuses a compatible tools folder. Keep that
+folder in place. The patch is for a duplicate of the full portable 12.0.0
+release only. Keep the original until you verify your projects.
 
-For review before export
-Open a file with Browse videos. Choose the game in Studio > Detection.
-Use a standard landscape recording with a visible HUD. Check your player,
-round, kill count and crop before saving. The default keeps the approach
-and plays through the round result. A replay that skips ahead can only
-include what was recorded. Some games and replay layouts may be missed.
-Filter the list and use Select all or Clear to change visible checkmarks.
-Hidden checked items still export. Use Only shown to select just the
-filtered clips in the current recording. Check the total on Export selected.
+New in 13.0
 
-For unattended batches
-Open Queue, choose Add videos, then Start queue. One scan and one export
-can run together. Close the panel or minimize the window to keep working.
-Pause stops active work. Start queue resumes from cached scans and complete
-clips. An interrupted clip starts again. On opening the app after a restart,
-press Start queue. Double-click a finished job to play it. Queue output is
-grouped by recording in the selected export folder. Set options before
-adding files. Retry uses the latest options. Automatic folder watching in
-Studio > Automation applies to new files while the app is open. Choose a
-dedicated recording folder. Allow 30 seconds after the file stops changing.
+* Read RELEASE.md for editions, setup and known limits. Keep the whole
+  extracted folder together. This Windows build is unsigned.
+* AI Studio > Accuracy works with an indexed recording. Select a clip,
+  enter one peak per expected event in seconds or mm:ss, then Compare.
+  Mark missed events too. Each reference matches at most one peak.
+  Precision measures how many picks matched. Recall measures how many
+  references were found. F1 balances both. Save reference keeps the times
+  with that index. Set game threshold affects future scans for that game.
+  Set it to Off and apply again to reset. Review below-threshold cuts in
+  Verify. Always evaluate changes on other recordings.
+* Auto detect can vote across trained Game HUD examples from several
+  frames. Performance mode uses the initial frame to save time.
+* In Create, Captions > Off overrides preset captions and cue muting.
+  In Studio > Editing, choose caption grouping or turn captions and cue
+  muting off. Selecting a separate voice track mixes it with track one
+  and lowers the first track during speech. Choose Editor mix if there
+  is only one track. Third-party caption and download packs are optional.
+* Gaming Shield defers new queue stages during full-screen play. Quiet
+  uses fewer analysis passes. Compressed checkpoints are disposable.
+* Check YouTube drafts for claim warnings and private details. A changed
+  file or an overdue schedule may require a new approval. Do not resend
+  a video until you check whether it was already posted.
+* Distribute the clean release archives only. Read PRIVACY.md.
 
-For faster exports
-Leave Queue > Encoder on Auto to test the installed video encoders. If
-driver problems persist choose CPU. Live capture remains local OBS only.
-Recorded YouTube and Kick imports require internet access. Use only sources
-you have permission to download and edit.
+Features from 12.0
 
-Detection and editing
-Detailed analysis reads the HUD plus sound levels and can take another
-full pass. Enter the exact attacker name without a #tag to use name matching.
-Medals, headshot and clutch flags, audio peaks and reaction scores are
-heuristics. Loud effects can resemble a reaction. Scores describe evidence,
-not measured accuracy. Use Review to find uncertain clips. The Rank button
-sorts the list. Train personal ranking from checked and unchecked examples
-in Automation. This changes ranking only. Apex uses Aditor events and
-Other uses audio peaks. Those modes do not provide VALORANT round labels.
+AI Studio on this PC
+* Open Home > AI Studio, then choose Index videos. For a specific game,
+  choose it under Library and models first. GTA VI also matches GTA 6
+  and Grand Theft Auto VI. Teach HUD opens the game example editor.
+  Use a clear, tightly cropped example of each event label you need.
+* Search Highlights for "GTA VI police", "below 20 HP", "last 7 days"
+  or "not uploaded". The library uses file modification dates and local
+  upload receipts. It cannot see uploads made elsewhere. Add dialogue
+  only if you want recognized words saved in the local index.
+* Choose Verify or Recovered, then Explain to inspect the evidence.
+  Recovered candidates start unchecked. Event names need reliable
+  examples or game signals. Confidence and scores are ranking aids.
+  Rate at least five examples of one game to train its personal ranker.
+  Use separate model files to move numerical ratings between devices.
+* Pick best removes repeated shots. Select several with Ctrl or Shift.
+  Use Create to request "Top 3 GTA VI vertical clips with slow motion"
+  from the current search. Check the selection and preset. Export locally
+  writes videos and editable post drafts. It bypasses automatic uploads.
+  Use Open in editor to refine the original cuts without rescanning.
+  The editor has its own after-export upload settings.
+* For two recordings of one match, use Multi-POV. Try automatic audio
+  alignment with shared game sound. Use a manual offset if the music
+  or microphones differ. Camera switching follows audio activity.
+* This workspace uses local video tools, example matching, rule-based
+  commands, personal ranking and writing templates. No account, cloud
+  analysis, model server or API key is required. Captions need a compatible
+  local model or a matching subtitle file. Install packs from ZIP under
+  Studio > System. Odia text drafts and source subtitles are supported.
+* Regular scans remember cuts by default. In Studio, turn off "Remember
+  cuts" for future scans. Library and models lets you clear the index.
+  This leaves footage, projects, local ratings and video exports in place.
+  Check storage, or back up and remove an optional pack to a fresh ZIP.
+  Keep project files and local models outside shared or synced folders
+  if they contain private information.
 
-Editing presets are local. Reopen recordings for detection, waveform and
-timing changes. Use Review exports for the rendered zoom, tracked camera,
-slow motion and final aspect ratio. Captions use Whisper Tiny on the local
-audio mix and produce a matching SRT sidecar when speech is recognized.
-Review captions before publishing. Montages follow the selected clip order.
+Editing, performance and live capture
+* Try Auto Adaptive for battery and memory checks. Use Ultra Lite to skip
+  expensive passes, or Maximum Accuracy for more verification. Extra
+  scans, high-resolution renders and multiple video versions take longer.
+* Studio offers replay, freeze, a return to the opening, local sound
+  effects, motion blur and subtitle corrections. Enter corrections like
+  "jayt=Jett, van doll=Vandal". Post drafts now include extra title ideas,
+  social captions and a community draft. Review all claims before sharing.
+* Queue accepts extra watch folders separated by |, processing hours and
+  daily completion limits. In live capture choose a game or Bookmarks only.
+  Replay uses the buffered segments available at the time of saving.
 
-Privacy and updates
-Video files, settings, analysis, model preferences and job history stay
-in your working copy. Share the clean ZIP instead of copying a used app.
-Updates are opt-in. Set a trusted public GitHub owner/repository in Studio
-> Updates for automatic checks and verified downloads. Install new versions
-yourself. The app never uploads your clips. Back up your work before upgrades.
+YouTube
+* YouTube is separate and needs internet and your channel authorization.
+  Open Channel settings to set an upload rate limit, subscriber notification
+  preference and rules per game or format for future automatic exports.
+* Search the outbox and filter drafts, scheduled or completed uploads.
+  Plan drafts prepares local schedules. Review visibility, audience,
+  time zone, title, playlist and thumbnail before approving.
+* Check file performs local checks. Check YouTube status requests current
+  processing information for an uploaded video. Neither guarantees
+  clearance of soundtrack rights or the absence of private information.
+* The Minimal edition shares a compatible existing 10.0, 12.0 or 13.0 runtime
+  and media tools folder. Keep those directories in place. Use Full if
+  the PC does not have both. Optional packs remain separate.
 
-See THIRD-PARTY.txt for bundled components and sources.
+Features from 10.0
+
+Automatic post details
+* Open Studio > Post details. Generation is on by default. A video named
+  cut.mp4 gets cut.post.txt and cut.post.json beside it. The files include
+  a topic, main title, ten alternate titles, description, hashtags,
+  YouTube tags, thumbnail text, playlist and a pinned comment suggestion.
+  No video is uploaded and no comment is posted by these options.
+* Choose English, Hindi, Hinglish or Odia, a voice, channel and footer. Review
+  an export to switch titles, edit text or copy everything. Saving in
+  this dialog replaces that video's two draft files. Repeat exports
+  preserve existing drafts. Remove both drafts before exporting again
+  if you want to regenerate them. There is a small local title history.
+* Choose Editing > Filenames > Auto title for title-based MP4 names.
+  Three thumbnail choices are optional. For a montage with at least
+  three sufficiently separated clips, the draft can include timestamps.
+  Beat edits omit timestamps because they may shorten a clip.
+* These offline templates use clip labels and game cues. They omit raw
+  speech and file paths. Check the wording and counters before sharing.
+  A suggestion is not evidence that the event actually occurred.
+* After export supports {topic}, {title}, {description}, {game} and
+  {event}. Automatic uploads use freshly generated details. Add a file
+  manually to review a saved draft instead. Topic is a text field for
+  templates. The Gaming category stays selected. Choose Automatic and
+  Public to enable optional staggered releases. Pick a local first time
+  and a minimum gap. The channel's daily cap limits scheduled releases.
+  Uploading must be explicitly enabled for each session.
+
+Find better moments
+* Home > Plan a batch combines local files, downloaded queue items and
+  individual links under one clip limit. Select a game or try Auto detect.
+  Enter “Best varied highlights” and choose a limit. Browse the results
+  in the editor and export the checked cuts. Links need the Links pack.
+* Pause a recording in Game library. Draw a tight box around just the
+  digits for Kill counter, Score counter, Health value or Ammo value.
+  These work best with plain high-contrast digits. Avoid icons and units.
+  Teach Camera area where a facecam blocks a counter. A counter change
+  alone cannot establish who made a kill. Check Explain detection.
+* For context, type labels like Map Ascent, Weapon Vandal and Mode Ranked
+  when saving examples. Use My kill, Teammate kill and Assist for distinct
+  icons. HUD layouts, crops, language, contrast and camera overlap affect
+  matching. Native detectors remain limited to VALORANT and Apex Legends.
+  Other games combine activity with learned examples and event rankings.
+* Enable personal ranking and rate highlights. Five or more new ratings
+  for one game enable local comparison against similar moments. The
+  model adjusts the ranking, never the event label. Rate incorrect
+  detections to help reduce repeats.
+* For separate mic audio, choose the reaction track. A delayed reaction
+  can extend a clip. For Odia, put a UTF-8 .or.srt or .srt beside the
+  source and choose Odia / source SRT. Use the same base filename.
+
+Performance and storage
+* System > Maximum Accuracy increases verification work. Extreme Low-End
+  reduces sampling and skips face analysis. Battery Saver does this on
+  battery power. If a supported NVIDIA GPU reports at least 85°C, the
+  queue can defer new stages until it reports below 78°C. This is a
+  scheduling aid. It does not monitor CPU temperature or stop a running
+  encode. Other applications and unsupported GPUs are unaffected.
+* Setup can apply Windows LZX compression to large program files in the
+  new installation. The installer checks their contents after compression.
+  Installation needs space for an uncompressed copy first. Extraction,
+  portable use, development files and existing recordings are unchanged.
+  Skip compression on unsupported volumes.
+
+A first edit in five minutes
+1. On Home, choose Auto detect or a specific game. Use Browse videos.
+2. Try Studio > Detection > Adaptive. Open Live picks while scanning to
+   see provisional moments. Open Highlights with Ctrl+H for the finished
+   list. Start with a low evidence threshold so you can find mistakes.
+3. Hover for a preview, read Explain detection, then rate a few moments.
+   For a missed event, add a manual cut and rate it Missed event. By game
+   shows your reviewed results. Include misses to make recall meaningful.
+4. Ctrl+J opens AI Director Pro. Try this request.
+
+   Best 10 highlights. Include funny reactions, clutches and headshots.
+   Make 30-second vertical shorts with animated captions.
+
+   The built-in interpreter shows recognized settings for review. The
+   duration is a cap on source time for each short. A 60 second montage
+   instead uses one total budget. Effects such as slow motion can change
+   the final duration. Save a named project before major edits.
+5. Ctrl+K finds commands. Try Before and after, Edit clip layers, or the
+   multitrack montage timeline. Also export can add a square, landscape
+   or both versions. Extra variants stay local. Existing separate wide
+   export settings still follow the main clip upload rules.
+6. Open Dashboard to find projects saved in this version, clips in the
+   current project and queue entries. Search can match indexed dialogue.
+   Focus hides the sidebar. Beginner hides some advanced navigation.
+   The Project menu still exposes tools. Change modes under Studio > System.
+
+Improve event detection
+* There are 518 profiles. VALORANT and Apex Legends have dedicated
+  detectors. Other games combine activity, audio, category-specific
+  weights and optional HUD examples. Event names in Game library are
+  labels you can teach. They do not imply pre-trained event classifiers.
+* Pause at an icon, draw a tight box in Game library, label it and save.
+  For game changes, add Game HUD examples to each game and enable mixed
+  scanning in Detection. Two consecutive matches establish a change.
+  Mixed scans use activity and your examples across the timeline.
+* Teach My kill and Teammate kill separately. Other exclusion examples
+  include Spectating, Replay, Menu, Ad break and Watching video. Under
+  Detection, try locating HUD regions from stable edges. Check the result
+  on a short recording first. Borders and overlays can cause mistakes.
+  A saved region label such as Kill feed can override the suggested area.
+* Import a small JSON pack or choose Download pack in Game library.
+  Supply a public raw.githubusercontent.com URL for a pack from someone
+  you trust. Review and save it locally. No remote directory is bundled.
+* Reactions use local audio bursts, face movement and optional dialogue.
+  Select the separate microphone track when available. Mixed game audio
+  can resemble a shout or laugh. Indexed subtitles can help preserve
+  sentence endings and identify regional expressions. Review captions.
+* When learning is enabled, the local model also considers prior ratings
+  for the same event type and game. Recent feedback is stored locally in
+  .runtime/reviews9.json. Precision and recall are based on your labels,
+  so they describe the full match only if you reviewed the full match.
+
+Optional local AI
+A compatible chat completions server can help rewrite requests and draft
+video descriptions. Enter a local model name and port under Studio. To
+check frames, specify an image-capable model in Optional local vision model.
+Choose Project > Review checked clips with local vision. On confirmation
+three frames for each of up to 20 checked moments go to the loopback
+server. Use a server you trust and keep private details out of frames.
+Review individual suggestions before applying them. Model answers alone
+do not upload clips or override the editor. No model server is included.
+
+Keep the PC responsive
+Adaptive uses a small first pass, then checks up to 24 candidate windows
+depending on recording length. Precision checks up to 36. Fast, Performance
+and Gaming reduce analysis work. Long scans cache four-minute segments
+and can collect the audio envelope during the same decode. Use Studio >
+System for parallelism, memory reserve and the full-screen pause option.
+These defer new jobs while existing work finishes. OpenCL acceleration is
+optional for compatible face detectors. Preview and queue processing can
+still use the CPU. The floating monitor shows available CPU, memory, queue
+and GPU readings. GPU usage depends on compatible NVIDIA tools.
+Temporary cleanup targets old, registered, unfinished .part.mp4 files.
+The storage panel includes local model size, recordings and analysis data.
+
+Selective downloads
+1. Add multiple links. Choose a quality above 480p. Enable Scan at 480p
+   and leave the time range empty. Use only recordings you may download.
+2. To check approximate data use, select a pending video and choose
+   Estimate link. Estimates use the requested bitrate tier and duration.
+   The optional daylight speed limit applies to transfers starting at
+   07:00–22:59 local time. Overnight scheduling is in Queue > Schedule.
+3. Start the queue. When a row reaches Review HD, double-click it and
+   select the cuts to keep. The preview and final files stay on disk.
+   Nearby sections are combined. The provider may still transfer extra
+   data and the requested resolution is a ceiling, not a guarantee.
+4. If the timestamps, aspect or sampled images fail to match, the render
+   stops. Cancel the affected job and add the link again with selective
+   downloading off. Thin icons may be missed at 480p. For detailed HUD
+   analysis prefer the full recording. Large queues show 100 rows per page.
+
+YouTube Creator Studio
+* YouTube uploads stay off at launch. Connect channel uses your Google
+  Desktop OAuth client. See the setup steps below. For playlists or
+  analytics, first select the related permission in Creator Studio, then
+  connect or reconnect. Enable YouTube Analytics API in the same project
+  if you plan to read reports. Basic uploads work without these extras.
+* Load playlists for the selected channel. Choose the playlist before
+  adding a manual MP4 or enabling After export. Clear the playlist choice
+  if you prefer to leave a video out of playlists. A retry for a pending
+  cover or playlist checks the saved upload receipt first.
+* Save channel defaults for title, description, output type and branding.
+  Use {game} for the detected game. Load defaults after choosing the
+  channel and confirm the upload settings each session.
+* Automatic uploads can be held for low evidence, suspected duplicates,
+  frozen frames or audio issues. A held draft stays local until approved.
+  Review the file manually. The checks do not verify rights, meaning,
+  subtitle correctness or every frame. Keep uploads off for local review.
+* For manual drafts, choose between three thumbnail frames or supply an
+  image. Suggest with local AI sends only the displayed draft title and
+  description to your configured loopback model after confirmation.
+* The calendar shows local upload and scheduled release records. Reports
+  are requested on demand for the last 28 complete days and display the
+  top 100 videos by views. Posting-hour suggestions need three tracked
+  public uploads in the same hour. Results can reflect timing, audience,
+  video age and other differences. They do not predict future views.
+
+Optional speech packs
+Studio > System can download the 32 MB multilingual Whisper Tiny Q5_1
+model after confirmation. A published SHA-256 check runs before install.
+For offline installation select the CaptionsLite ZIP or the larger
+Captions ZIP. One is enough. The larger model is preferred when both
+are installed unless Prefer compact is on. Check transcripts carefully.
+Source and license
+https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-tiny-q5_1.bin
+https://developers.google.com/youtube/analytics/reference/reports/query
+https://developers.google.com/youtube/v3/docs/playlistItems/insert
+
+From recording to upload
+1. On Home, select a game or Auto detect. Browse for your recording.
+   Already trimmed skips scanning. Add multiple links opens the batch queue.
+2. Open Studio > Detection. Use Balanced for ordinary activity scans.
+   Precision checks up to 36 promising windows at 8 fps. Balanced checks
+   up to five. Fast, Gaming and Performance skip the extra detail pass.
+   Rescan after changing detection settings. For long activity scans,
+   completed four-minute sections can be reused after interruption.
+3. Review the results in Highlights. Interest ranks the moment for the
+   edit. Evidence reflects support from detected signals. Both use a
+   0–100 scale. Neither measures the probability of getting the event
+   right. Use the controls under Detection to tune minimums separately.
+   Use the menu under a thumbnail to rate a moment. Learn from checklist
+   updates your local ranking. Undo model restores its last saved version.
+4. Press Ctrl+K to find commands. Try Split at playhead, Merge with next
+   clip or Edit clip layers in the editor. Each clip can have eight timed
+   video, audio, text or blur layers. Times are measured from the start
+   of the finished cut. X and Y mark the initial position. To X and Y
+   set the end position. Check the rendered result in Preview final cut.
+   Inspect finished video samples frames for darkness, freezes and silence.
+5. Before exporting, choose whether to send new files to YouTube using
+   the separate YouTube panel. Export selected renders local MP4s. You
+   can also upload a finished MP4 later. Exports work without an account.
+
+Connect YouTube once
+* Create a Google Cloud project and enable YouTube Data API v3 at
+  https://console.cloud.google.com/apis/library/youtube.googleapis.com
+* Set up Google Auth Platform, configure the audience and add your
+  channel owner as a test user if the project is in testing. Create an
+  OAuth client for Desktop app. Download the JSON and keep it private.
+  https://console.cloud.google.com/auth/clients
+* In RoundSnip, open YouTube > Connect channel, choose that JSON, then
+  sign in and grant access in the browser. Check the selected channel.
+  RoundSnip requests read access to identify the channel and permission
+  to upload video and thumbnails. It never needs your Google password.
+* For direct upload after rendering, open YouTube > After export. Choose
+  Clip, Montage or both. Private review sends new exports as private.
+  Automatic lets you choose private, unlisted or public. Set a title,
+  description, audience, disclosures, cap and interval. Choose Enable for
+  this session and confirm. Only enable it for footage, images and audio
+  you have permission to share. A positive minimum score skips unscored
+  files including montages. Leave it at zero for montage uploads.
+* Private review still uploads to Google. To review on this PC first,
+  leave After export off, then add a finished MP4 under Uploads. Review
+  its details and optionally schedule public release in local time.
+* Keep RoundSnip running until YouTube confirms the transfer. Closing the
+  panel alone leaves it running. Stop all / disable stops new automatic
+  uploads and pauses pending jobs. On restart, use Resume / retry to
+  continue an approved job. Enable automatic uploads each session.
+  The duplicate check uses file content and channel. Check YouTube Studio
+  if an upload session expires or a confirmation is missing.
+* YouTube controls processing, API quotas, public visibility, thumbnail
+  eligibility and Shorts classification. Start with one private upload.
+  When the app reports an uploaded video but a pending cover, retry only
+  the cover. The finished video is kept on your computer.
+* Windows protects the authorization, queue and receipts for your local
+  user under .runtime/youtube. Disconnect removes the local channel data
+  and requests revocation. This can affect other channels on the same
+  grant. Review access at https://myaccount.google.com/permissions
+  Disconnecting does not delete videos already sent to YouTube.
+  https://developers.google.com/identity/protocols/oauth2/native-app
+  https://developers.google.com/youtube/v3/docs/videos/insert
+
+Tune scans for your game
+The catalog has 518 profiles. VALORANT and Apex Legends have dedicated
+detectors. Other games use motion, audio, starter HUD regions and optional
+examples. The same name can have different HUDs across platforms. In Game
+library, teach examples of the actual event icon or use a Menu, Loading,
+Scoreboard, Spectating or Replay label to exclude matching interruptions.
+Use the same capture layout as your source. Verify the results in Highlights.
+The clip timing options change how much context to retain around events.
+A Full round option only has round boundaries where the detector provides
+them. Try the original timing if a result or reaction gets cut off.
+
+For an optional channel batch, use Queue channel archive in Studio >
+Sources. The queue can expand up to 1,000 entries from the chosen public
+YouTube videos or streams page, or a supported Kick channel. Twitch import
+accepts individual public /videos/ links. Set the bandwidth and check free
+disk space first. Under System, defer new queue downloads during full-screen
+play. This does not interrupt transfers already in progress.
+
+Choose one download for another machine
+* Full includes the runtime, FFmpeg and FFprobe for offline editing.
+* Lite uses the same editor but needs an existing local tools folder from
+  RoundSnip Dev or a full 8.0, 9.0, 10.0, 12.0 or 13.0 release. Select that folder when
+  prompted. The launcher checks the media binaries and remembers the path.
+  Keep the selected folder in place. Lite is smaller because it reuses them.
+* The patch is only for a complete 12.0.0 portable copy. Close the app,
+  duplicate its folder and extract the patch into the duplicate alongside
+  RoundSnip.exe, replacing matching files. It keeps old runtime libraries.
+  For maximum space savings use a clean build. Never patch RoundSnip Dev.
+
+Try this first
+1. Pick a game and browse for a recording. For mixed footage use Auto detect.
+2. Open Highlights (Ctrl+H). Hover to preview the suggested moment, check
+   its score and evidence, and keep or uncheck cuts. Search by game, filename,
+   event or indexed speech. Double-click a result to edit it.
+3. Try AI Director Pro (Ctrl+J) with "Best 3 varied clips with smooth zoom and titles".
+   Check the interpreted request and select Apply edit. Keep automatic export
+   off for the first run. Use Ctrl+Enter to render a preview.
+4. Select Create > Arrange montage to reorder cuts and add music or a
+   voiceover. The editor shows the current recording's cuts before effects.
+   Drag the music lane left to start further into the song. Drag the voice
+   lane right to delay speech. Apply, then export at least two selected cuts.
+   Beat alignment uses a rhythm estimate from the first 90 seconds. A weak
+   rhythm keeps the original timing. Beat matching can shorten clip tails.
+   With continuous music, individual files keep their original mix.
+5. Under Studio > System, run the short local benchmark for a suggestion.
+   Use Gaming for lower priority and serial jobs, Potato PC to skip the
+   face search too, Balanced for routine work, Turbo for a higher-quality
+   preview, or Overnight for low-impact sequential work. Full-screen detection
+   is optional and responds to other full-screen apps on the primary display.
+
+How scoring works
+The activity scanner reads reduced frames, then revisits promising windows
+in the cached motion and sound data. The second step refines the peak, frame
+signature and trim points. Near-identical plays are left for review. The
+0-100 score is a heuristic estimate of interest, not a prediction of views.
+Set a minimum under Studio > Detection. Native game scans can compare frame
+signatures with Detailed HUD enabled. Choose positive and negative examples
+to teach specific on-screen events. Profile names alone do not detect them.
+
+Enable reaction ranking to look for loud changes. Bursts can be laughter,
+speech or game effects. Facecam motion compares short windows on up to 24
+top suggestions when a facecam was found. It does not classify emotions.
+Dialogue indexing uses an adjacent .srt when available, or the Captions pack.
+It may take a long time. Text excerpts can be included in saved projects.
+Search in Highlights or try 'Top 3 clips where the streamer says "no way"'.
+By default, word masking edits subtitles only. Optional audio masking
+silences the whole mix during a matching caption, leaving an unmuted copy.
+Transcription can miss words. Listen to the output before sharing. Corner blur covers a fixed part of the final frame. Review all
+outputs before sharing. Smart framing uses estimated activity in a clip.
+
+Personal preferences
+Set a name under Detection for a separate local model. Check and uncheck at
+least four suggestions with both kinds of decisions. Choose Learn from
+checklist in Highlights. All project clips train this model on each click.
+Model files contain numerical ranking weights, counts and typical duration.
+Use Import, Export or Reset model to manage a profile. Analytics measures
+review choices. It does not count missed events automatically.
+
+AI Director Pro examples
+"Best 5 VALORANT clips with at least 3 kills and score above 70"
+"Top 3 funny moments with smooth zoom and animated captions for Shorts"
+"Make a 60 second varied montage with fades and beat sync"
+The summary shows recognized settings. Only clips with the requested labels
+can match. For automatic reactions enable reaction ranking before the scan.
+For beat sync add music before export. To translate more complex phrasing,
+configure your own optional local chat-completions model in Automation.
+Choose Rewrite to send your prompt to the configured loopback server.
+No model server is bundled. The editor works without one.
+
+Queue options
+Studio > Sources controls time ranges, maximum parallel stages, retries and
+grouping. Clear the download range to return to complete videos. A range
+such as 02:10-04:25 depends on provider support. Retry delays increase
+automatically. Prioritize moves a job to the front. Schedule can repeat
+daily while the app stays open. Queue estimate uses completed job times.
+Recycle download requires confirmation for a completed recording and may
+break saved project references. Keep originals if you want to re-edit.
+
+Start here
+Extract the complete Windows-x64.7z to a new writable folder with 7-Zip.
+Open RoundSnip.exe. Setup.exe optionally installs a second copy for your
+Windows user. Both are unsigned. In RoundSnip Dev use Start RoundSnip.cmd.
+Keep older releases until you have verified your own recordings. Projects and media
+live in the copy you used. Never overwrite an older working folder.
+
+Add-ons
+The core works offline for local editing, scanning, OBS capture and exports.
+For transcription choose Studio > System > Install verified add-on ZIP and
+select the Captions ZIP. Use the Links ZIP for YouTube, Twitch and Kick imports.
+Do this inside the copy you run, after installation. Leave both ZIPs intact.
+The app verifies the expected files locally. The development copy already
+includes both components. Link imports require internet and permission to
+use the selected recording. No account login or clip uploads are involved.
+
+Quick start
+Select a game, then browse for a video. For a mixed batch choose Auto
+detect. Pick Universal if your game is missing. For a quick first export,
+open AI Director Pro and try "Best 3 highlights with zoom, thumbnails and titles".
+Choose recordings or use the current project. Review the checklist before
+exporting. Turn on Export automatically only if you want to skip review.
+
+Queue several links
+1. Click Add multiple links. Paste one public recording per line or load
+   a TXT or CSV file. Check the counts for duplicates and invalid entries.
+   A YouTube playlist expands to the first 250 entries when the job runs.
+2. Choose the game, canvas, quality and speed limit. Select Start queue now
+   or add the jobs and click Start queue later. Queue > Settings changes an
+   individual pending job. Drag to reorder. Pause or retry individual jobs.
+3. Keep RoundSnip open for a scheduled start. Studio > Sources has optional
+   channel checks every 30 minutes. The first check records a baseline.
+   Availability of public YouTube, Twitch and Kick recordings can change. A channel
+   rule can apply your settings to later downloads from a matching streamer.
+4. To automate new jobs, open AI Director Pro and choose Set the recipe for new
+   queue jobs. Clear it under Studio > Automation. A queue recipe applies
+   separately to each recording. Check the output folder before starting.
+
+Game library
+The catalog includes mobile titles. Mobile here means phone footage
+edited on Windows. Auto detect uses filenames and any Game HUD examples
+you have saved. It falls back to Universal. For unnamed recordings, choose
+a game yourself. VALORANT and Apex Legends have dedicated detectors.
+Other profiles look for motion, sound and changes in a game-specific area.
+Strong activity suggests a highlight. It cannot prove a kill, goal or win.
+
+To teach a moment, open a recording and pause when a stable game icon is
+visible. Open Project > Game library. Choose a profile or New game. Draw
+a tight box around the icon. Choose or type a label, click Add example,
+then Test frame and Save and use. Reopen the video for a new scan. To
+reduce false positives add a False match with the same label. Use similar
+HUD positions and aspect ratios. Game HUD is reserved for recognizing
+the game. Export pack shares timings and small grayscale image samples.
+Keep private information out of the box. Import pack opens JSON for review.
+
+AI Director
+Try "Make a 60 second montage of my best clutches with slow motion" or
+'Top 5 clips with tag "Goal" in 9:16'. Check the settings summary. This
+local command parser recognizes supported words and uses available labels.
+A duration budget selects whole clips. It can leave time unused. Tag funny
+moments manually. Use the local ranking controls to learn your preferences.
+
+First manual edit
+1. Select the game on the home screen, then Browse videos.
+   For pre-cut footage use Already trimmed. For gameplay without facecam
+   enable Gameplay only to skip detection. This does not crop the original.
+2. Check the player, times and suggested crop. Double-click the timeline
+   to zoom to the current clip. Drag green handles to trim. Use the mouse
+   wheel to seek in 0.1 s steps. Use Create > Correct events to fix marks.
+   Regrouping in Clip timing resets detected edits. Save the project first.
+3. Studio > Editing includes ten styles. Select one and click Apply style.
+   Story keeps a short buildup, trims pauses, shows a title and preserves
+   the round result. The live preview approximates framing, punch-ins,
+   facecam close-ups and counters. Preview final cut renders the selected
+   clip with final timing, audio and effects to temporary storage.
+4. Export selected respects the checklist across all recordings, even when
+   a filter hides clips. For a quick edit, Create > Create highlights picks
+   up to three per recording by default, applies Story and exports a montage
+   when at least two cuts are available. This changes your selection.
+   Studio > Automation can set a different auto selection. Under 60 s uses
+   source time before speed changes, per recording. For the exact sequence
+   use Arrange montage, then Export selected. Compatible clips join directly.
+   Others are converted to a shared format with hardware and CPU fallback.
+
+Projects and shortcuts
+Ctrl+S saves a named project. Project > Open project restores it. Recover
+opens the last automatic snapshot. Autosave starts when the scan finishes.
+Project files reference original paths and include analysis and settings.
+Keep your source files in place. Save a named copy before switching batches.
+Use Ctrl+Z and Ctrl+Y for edit history, Ctrl+D for favorites, Ctrl+M for
+funny moments, Ctrl+L for the library, Ctrl+Enter for rendered preview,
+Ctrl+E to export, and Space for playback. Use Project > Select highlights
+for a ranked shortlist. The Create tab shows rough size at 10 Mbps.
+
+Performance
+Gaming mode in Studio > System serializes queue work and lowers media
+worker priority. Storage usage shows free space, local recording size and
+detector cache size. Use a lower download quality to save space.
+In Studio > System choose Performance for a lighter editor or Balanced
+for everyday use. Quality allows up to 60 preview frames per second.
+Preview size does not cap export quality. Optional playback proxies take
+extra time and disk space up front and are removed when the batch closes.
+Queue supports pause, restart, folder watching and CPU fallback. Configure
+options before queueing. The cache limit covers generated tracking, timing,
+signal and replay data, excluding Aditor's native cache. Media is never
+deleted by the cache controls. Activate the tray icon to restore the app.
+
+Detection and personalization
+VALORANT and Apex use game HUD detectors. Detailed VALORANT scans use
+standard 16:9 HUD positions. A 1vN? estimate is based on repeated team-bar
+readings. It does not establish who won. CL? is a separate result cue.
+Apex uses event groups. Other (sound peaks) uses sound only. Loud effects can resemble reactions. Choose a
+separate mic input for reaction ranking when one exists. Check every label.
+Studio > Automation learns from checkmarks for ranking, and separately
+from trimmed clips for Story timing. These controls are opt-in and local.
+
+Effects and sharing
+In Studio > Editing choose color, fades and optional local music. Each
+clip starts the soundtrack again. Check the mix in the rendered preview.
+Creator kit adds a cover and draft post text beside the output. Edit SRT
+and render a new version lets you correct subtitles after transcription.
+Import style and Export style exchange effects as JSON. Local paths,
+watermark text, channel rules and recordings stay out of style files.
+Automatic posting to YouTube is optional and starts disabled.
+Animated captions keep a clean render and an SRT, plus a captioned MP4
+when speech is found. Word highlights interpolate the cue timing. Review
+spelling and timing. Ducking needs distinct game and mic tracks. Inset
+blur is fixed to the feed box. It cannot anonymize a full video. Check
+all frames before sharing. Landscape exports omit portrait overlays.
+
+Live
+Use OBS capture and the local address shown in the app. F8 bookmarks
+recent gameplay during live capture. Change the key and 30/60/90 second
+length under Studio > System. Bookmarks end at the next finalized segment
+and can only use received footage. OBS must send to the local receiver.
+Use Ctrl+Shift+P to hide or show the source panel. The optional possible
+fails filter suggests noisy fights ending in a death with no nearby kill.
+These cuts start unchecked and do not establish that a shot was missed.
+Outside live capture, F8 bookmarks the time before the editor playhead.
+
+Updates
+Online checks are optional. Set a trusted public GitHub repository under
+Studio > Updates. Verified release downloads are never run automatically.
+Back up projects before updating. See THIRD-PARTY.txt for components.

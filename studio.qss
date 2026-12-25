@@ -59,3 +59,23 @@ QSlider::sub-page:horizontal {background:#ff6456;border-radius:2px;}
 QSlider::handle:horizontal {background:#f6f6f8;width:13px;margin:-4px 0;border-radius:6px;}
 QScrollArea, QScrollArea > QWidget > QWidget {background:transparent;border:none;}
 QMessageBox {background:#191a20;}
+
+QFrame#drop {background:#191b24;border:1px solid #353543;border-radius:14px;}
+QFrame#drop[hover="true"] {border:2px solid #ff6456;}
+QLabel#eyebrow {font-size:11px;font-weight:700;letter-spacing:1.8px;color:#ff9388;}
+QLabel#hero {font-size:26px;font-weight:700;letter-spacing:-0.6px;color:#fafaff;}
+QLabel#heroSub {font-size:13px;color:#b2b6c5;}
+QMenu, QPlainTextEdit, QDateTimeEdit {background:#1a1d25;color:#edeef5;border:1px solid #383d4a;border-radius:8px;padding:8px;}
+QMenu::item {padding:7px 20px;border-radius:5px;}
+QMenu::item:selected {background:#3c2b34;color:#ffab9a;}
+QMenu::separator {height:1px;background:#353945;margin:4px;}
+QPlainTextEdit:focus {border:1px solid #ff847b;}
+QCheckBox::indicator {background:#10121a;border:1px solid #545967;border-radius:4px;}
+QCheckBox::indicator:checked {background:#ff6456;border:3px solid #ff6456;image:url("@ROOT/check.svg");}
+QComboBox QAbstractItemView::item {padding:4px 6px;}
+
+QFrame#rail {background:#15161b;border-right:1px solid #272930;}
+QPushButton#nav, QPushButton#activeNav {text-align:left;background:transparent;color:#b6bac7;padding:8px 14px;font-weight:550;}
+QPushButton#nav:hover {background:#232630;color:#fff;}
+QPushButton#activeNav {background:#302123;color:#ff998f;font-weight:650;}
+QKeySequenceEdit {min-width:200px}

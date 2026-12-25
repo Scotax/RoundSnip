@@ -5,6 +5,7 @@ from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 import os
+import queue,time
 import sys
 import tempfile
 import threading
@@ -13,7 +14,7 @@ import traceback
 os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 os.environ.setdefault("QT_LOGGING_RULES","qt.multimedia.*=false")
 from PySide6.QtCore import Qt, QThread, Signal, QUrl, QSignalBlocker, QSettings
-from PySide6.QtGui import QImage, QIcon, QDesktopServices, QKeySequence, QShortcut, QPalette, QColor
+from PySide6.QtGui import QPixmap,QImage, QIcon, QDesktopServices, QKeySequence, QShortcut, QPalette, QColor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QFrame, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QComboBox, QStackedWidget, QFileDialog, QListWidget,
@@ -23,6 +24,9 @@ from PySide6.QtMultimedia import QMediaPlayer, QVideoSink, QAudioOutput
 
 import clipper
 import acceleration
+import creator,insights,workspace,extensions,batch
+from PySide6.QtWidgets import QMenu,QSystemTrayIcon
+from PySide6.QtCore import QEvent,QTimer
 from batch import Studio
 import facecam
 import feed_timing
@@ -32,6 +36,7 @@ import editing
 import automation
 import live_capture as live
 import link_import as links
+import intake,games,game_lab,scout
 from review_player import ReviewPlayer, saved_order
 from studio_media import (ROOT, SHORTS, EXTS, FEED, LEAD_IN, REACTION, KEEP_GAP,
                           Layout, Cancelled, probe, snapshot,
@@ -134,6 +139,16 @@ def setval(w,value):
 
 
 class LinkInput(QLineEdit):
+    multiple=Signal(str)
+
+    def keyPressEvent(self,e):
+        if e.matches(QKeySequence.Paste):
+            value=QApplication.clipboard().text()
+            if len(value.strip().split())>1 or "/playlist?" in value or "," in value:
+                self.multiple.emit(value)
+                return
+        super().keyPressEvent(e)
+
     """Handle keyboard and context-menu pastes without reading the clipboard."""
     def __init__(self):
         super().__init__()
@@ -145,6 +160,10 @@ class LinkInput(QLineEdit):
         self.previous=text
 
     def user_edit(self,text):
+        # Handle a multi-line paste from the native context menu as well as Ctrl+V.
+        if (len(text)-len(self.previous)>5 and (len(text.split())>1 or "/playlist?" in text or "," in text)):
+            QTimer.singleShot(0,lambda:self.multiple.emit(text))
+            return
         # Typed links use Enter. A paste can also replace a previously selected URL.
         if len(text)-len(os.path.commonprefix((text,self.previous)))<5:
             return
@@ -210,19 +229,37 @@ class Task(QThread):
 def inspect_files(paths,emit,stop,scan=True,preview_folder=None,profile=None):
     profile=profile or {}
     records=[]
+    defaults=profile.copy()
     for i,path in enumerate(paths):
+        profile=defaults.copy()
         if stop.is_set():
             break
         emit("status",f"Opening {i+1} of {len(paths)}   ·   {path.name[:56]}")
         try:
             meta=probe(path)
             r=Recording(path,meta,profile=profile.copy())
+            r.source_id=list(batch.fingerprint(path))
             d=meta["duration"]
             r.initial=snapshot(path,min(3,d*.25))
+            game=profile.get("game","VALORANT")
+            if game==games.AUTO:
+                import cv2,numpy as np
+                image=cv2.imdecode(np.frombuffer(r.initial,np.uint8),cv2.IMREAD_GRAYSCALE)
+                game=__import__("cut13").recognize(path,meta,image,stop,emit) if scan and profile.get("speed")!="Performance" else games.detect(path.stem,image)
+                profile["game"]=game
+            if game not in games.NATIVE and not game.startswith("Other") or meta["height"]>meta["width"]:
+                r.layout.feed_w=0
+            r.profile=profile.copy()
+            pack=games.current(game)
         except Exception as exc:
             emit("warning",f"{path.name}   ·   {exc}")
             continue
-        if preview_folder and "mpegts" in meta["container"]:
+        if preview_folder and profile.get("proxy"):
+            emit("status","Preparing a smaller playback copy…")
+            try:r.playback_path=insights.proxy(path,meta,preview_folder,profile.get("speed","Balanced"),stop,emit)
+            except Cancelled:break
+            except (OSError,RuntimeError,ValueError) as exc:emit("warning","Using original · "+str(exc))
+        if preview_folder and r.playback_path is None and "mpegts" in meta["container"]:
             emit("status","Preparing smooth playback   ·   Indexing the recording…")
             try:
                 r.playback_path=indexed_preview(path,meta,preview_folder,
@@ -234,14 +271,29 @@ def inspect_files(paths,emit,stop,scan=True,preview_folder=None,profile=None):
         records.append(r)
         emit("source",r)
         try:
-            rect=facecam.find(path,d,stop=stop)
+            rect=None if profile.get("skip_face") else insights.faces(path,d,stop)
             if rect:
+                r.detected_camera=rect
                 emit("detected",(r,rect))
             if stop.is_set():
                 break
-            if any(profile.get(k) for k in ("wave","approach","reaction","silence")):
+            game=profile.get("game","VALORANT")
+            extra_scan=(game not in games.NATIVE and not game.startswith("Other")) or game=="VALORANT" and (profile.get("deep") or profile.get("player"))
+            if (not scan or not extra_scan) and any(profile.get(k) for k in ("wave","approach","reaction","silence","fails")):
                 emit("status","Reading audio levels…")
                 r.levels=hud.waveform(path,meta,stop)
+            def reactions(clips):
+                if not profile.get("reaction"):return
+                track={"Second track":1,"Third track":2}.get(profile.get("reaction_track"),0)
+                if track>=len(meta["audio"]):track=0
+                levels=hud.waveform(path,meta,stop,track) if track else r.levels
+                insights.reactions(clips,levels)
+            def deliver_scan(clips,doc=None):
+                scout.apply(r,clips,stop,emit)
+                if profile.get("index12") and not profile.get("local12"):
+                    try:__import__("library12").record(r.path,r.meta,clips,profile.get("words12",False))
+                    except (OSError,ValueError,TypeError) as exc:emit("warning","Library update skipped · "+str(exc)[:90])
+                emit("clips",(r,doc,clips))
             if not scan:
                 emit("clips",(r,None,[dict(start=0,end=d,marks=[],checked=True)]))
                 continue
@@ -254,16 +306,33 @@ def inspect_files(paths,emit,stop,scan=True,preview_folder=None,profile=None):
                 emit("percent",round(100*(i+t/max(1,total))/len(paths)))
                 emit("status",f"Matching replay kills   ·   {stamp(t)} / {stamp(total)}")
             game=profile.get("game","VALORANT")
+            if profile.get("mixed") or profile.get("locate_hud"):
+                import intelligence
+                intelligence.configure(path,meta,pack,r.profile,stop,emit)
+            if pack.get("_segments"):
+                clips,r.levels=games.scan(path,meta,pack,stop,emit,profile.get("speed")=="Performance",profile.get("precision","Adaptive"),profile.get("repair12",False))
+                reactions(clips)
+                deliver_scan(clips)
+                continue
             if game=="Apex Legends":
                 data=clipper.analyze(path,"apex",progress=progress,hwaccel=acceleration.choice!="CPU")
                 times={e["id"]:e["t"] for e in data["events"]}
                 clips=clipper.plan_clips(data["events"],d,n=1,before=6,after=4,gap=8)
-                for c in clips:c.update(checked=True,marks=[times[i] for i in c["event_ids"]])
-                emit("clips",(r,None,clips))
+                for c in clips:
+                    c.update(checked=True,marks=[times[i] for i in c["event_ids"]],rank=12*len(c["event_ids"]))
+                games.enrich_native(path,meta,clips,pack,stop,emit)
+                reactions(clips)
+                deliver_scan(clips)
+                continue
+            if game not in games.NATIVE and not game.startswith("Other"):
+                emit("status","Reading motion, sound and HUD · "+game)
+                clips,r.levels=games.scan(path,meta,pack,stop,emit,profile.get("speed")=="Performance",profile.get("precision","Balanced"),profile.get("repair12",False))
+                reactions(clips)
+                deliver_scan(clips)
                 continue
             if game.startswith("Other"):
-                r.levels=hud.waveform(path,meta,stop)
-                emit("clips",(r,None,hud.action_peaks(r.levels,d)))
+                if not r.levels:r.levels=hud.waveform(path,meta,stop)
+                deliver_scan(hud.action_peaks(r.levels,d))
                 continue
             emit("status","Checking for a VALORANT replay…")
             try:
@@ -286,15 +355,21 @@ def inspect_files(paths,emit,stop,scan=True,preview_folder=None,profile=None):
             if profile.get("deep") or profile.get("player"):
                 try:
                     info=hud.inspect_hud(path,meta,profile.get("player",""),stop,emit)
-                    r.levels=hud.waveform(path,meta,stop)
+                    if not r.levels:r.levels=hud.waveform(path,meta,stop)
                     doc=hud.apply(doc,info,r.levels,bool(profile.get("player")))
                 except (OSError,RuntimeError,ValueError) as exc:
                     emit("warning",f"Using the first scan. {exc}")
+            if profile.get("cut_mode")=="Full round":r.options.update(full_round=True,skip_idle=False)
             clips=hud.enrich(highlights(doc,**r.options),doc)
-            editing.range_edit(clips,doc,r.levels,profile)
+            editing.range_edit(clips,doc,r.levels,dict(profile,reaction=False))
+            reactions(clips)
+            if profile.get("fails"):
+                clips.extend(insights.missed_plays(doc,r.levels,d))
+                clips.sort(key=lambda c:c["start"])
+            games.enrich_native(path,meta,clips,pack,stop,emit)
             if profile.get("confident"):
-                for c in clips:c["checked"]=c["confidence"]>=.7
-            emit("clips",(r,doc,clips))
+                for c in clips:c["checked"]=c.get("confidence",1)>=.7
+            deliver_scan(clips,doc)
         except Cancelled:
             break
         except Exception as exc:
@@ -305,7 +380,7 @@ def inspect_files(paths,emit,stop,scan=True,preview_folder=None,profile=None):
 class RoundSnip(QMainWindow):
     def __init__(self, settings=None):
         super().__init__()
-        self.setWindowTitle("RoundSnip 3.0  •  Local editor")
+        self.setWindowTitle("RoundSnip 13.0  •  Local editor")
         self.settings=settings or QSettings(str(clipper.RUNTIME/"roundsnip.ini"),QSettings.Format.IniFormat)
         self.export_dir=Path(self.settings.value("export/folder",str(DEFAULT_EXPORT),type=str))
         self.resize(1270,810)
@@ -330,6 +405,9 @@ class RoundSnip(QMainWindow):
         self.webcam.setVideoSink(self.web_sink)
         self.web_audio=QAudioOutput(self)
         self.webcam.setAudioOutput(self.web_audio)
+        self.mix_timer=QTimer(self)
+        self.mix_timer.setSingleShot(True)
+        self.mix_timer.timeout.connect(self.apply_mix)
         outer=panel()
         self.setCentralWidget(outer.parentWidget())
         outer.setSpacing(0)
@@ -339,24 +417,45 @@ class RoundSnip(QMainWindow):
         head.addWidget(self.brand)
         self.setWindowIcon(QIcon(self.brand.grab()))
         head.addWidget(line("RoundSnip","word"))
-        head.addWidget(line("3.0","pill"))
-        head.addSpacing(10)
+        head.addWidget(line("13.0","pill"))
+        self.project_menu=QMenu(self)
+        project=button("Project",lambda:None,"outline")
+        project.setMenu(self.project_menu)
+        head.addWidget(project)
+        self.project_menu.addAction("Local AI Studio",self.studio12)
+        self.project_menu.addAction("Auto edit",lambda:self.assist())
+        self.project_menu.addAction("Highlight review",self.review_highlights)
+        self.project_menu.addAction("Keyboard shortcuts",self.keys_dialog)
         self.home_btn=button("‹  Home",self.go_home,"flat")
         head.addWidget(self.home_btn)
         self.files=combo([])
         self.files.currentIndexChanged.connect(self.choose)
-        self.files.setMaximumWidth(250)
+        self.files.setMaximumWidth(210)
         self.files.setMinimumWidth(84)
         self.files.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
         head.addWidget(self.files,1)
         head.addStretch()
         self.status_light=line("●  Local processing","good")
         self.status_light.hide()
+        head.addWidget(button("Highlights",self.review_highlights,"outline"))
         self.queue_btn=button("Queue",lambda:self.studio.open_page(0),"outline")
         head.addWidget(self.queue_btn)
         head.addWidget(button("Studio",lambda:self.studio.open_page(1),"outline"))
-        head.addWidget(button("Review exports",self.review_saved,"outline"))
-        head.addWidget(button("Open folder",self.folder,"flat"))
+        self.youtube_btn=button("YouTube",self.youtube,"outline")
+        head.addWidget(self.youtube_btn)
+        self.project_menu.addAction("Review exports",self.review_saved)
+        self.project_menu.addAction("YouTube uploads",self.youtube)
+        self.project_menu.addAction("Dashboard and search",lambda:__import__("control9").dashboard(self))
+        self.project_menu.addAction("Floating monitor",lambda:__import__("control9").monitor(self))
+        self.project_menu.addAction("Review checked clips with local vision…",lambda:__import__("control9").vision(self))
+        self.project_menu.addAction("Before and after",lambda:__import__("control9").compare(self))
+        self.project_menu.addAction("Commands",self.commands)
+        self.project_menu.addAction("Edit clip layers",lambda:__import__("studio8").layers(self))
+        self.project_menu.addAction("Split at playhead",lambda:__import__("studio8").split(self))
+        self.project_menu.addAction("Merge with next clip",lambda:__import__("studio8").merge(self))
+        self.project_menu.addAction("Inspect finished video",lambda:__import__("studio8").inspect_file(self))
+        self.project_menu.addAction("Open export folder",self.folder)
+        self.project_menu.addAction("Game library",lambda:game_lab.open_lab(self))
         self.export_btn=button("Export selected",self.export,"red")
         head.addWidget(self.export_btn)
         self.pages=QStackedWidget()
@@ -368,6 +467,9 @@ class RoundSnip(QMainWindow):
             self.pages.addWidget(page)
         footer=panel(outer,"header",12,10,True)
         footer.setContentsMargins(26,9,26,10)
+        self.early_btn=button("Live picks",lambda:__import__("control9").early(self),"small")
+        self.early_btn.hide()
+        footer.addWidget(self.early_btn)
         self.status=line("Ready","sub")
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
         footer.addWidget(self.status,1)
@@ -393,63 +495,151 @@ class RoundSnip(QMainWindow):
         self.game.errorOccurred.connect(lambda code,err:self.note("Playback error   ·   "+err))
         self.webcam.errorOccurred.connect(lambda code,err:self.note("Camera error   ·   "+err))
         self.show_page(self.home)
+        self.publisher=None
         self.studio=Studio(self,Task,inspect_files)
+        selected=self.studio.fields["game"]
+        self.home_game.setCurrentText(selected.currentText())
+        self.home_game.currentTextChanged.connect(selected.setCurrentText)
+        selected.currentTextChanged.connect(self.home_game.setCurrentText)
+        self.projects=workspace.Workspace(self,self.project_menu)
+        self.auto_plan=None
+        self.studio.fields["guides"].toggled.connect(self.preview_format)
+        self.studio.fields["format"].currentTextChanged.connect(self.preview_format)
+        for key in ("zoom","dynamic","counter"):
+            self.studio.fields[key].toggled.connect(self.refresh_preview)
+        self.studio.fields["brand"].textChanged.connect(self.refresh_preview)
+        self.preview_format()
         self.state()
         self.shortcuts=[]
-        for key,fn in [("Space",self.play),("Ctrl+O",self.browse),("Ctrl+E",self.export)]:
-            s=QShortcut(QKeySequence(key),self)
+        self.keys={}
+        for key,fn in [("Space",self.play),("Ctrl+O",self.browse),("Ctrl+E",self.export),("Ctrl+H",self.review_highlights),("Ctrl+J",self.assist),("Ctrl+K",self.commands)]:
+            s=QShortcut(QKeySequence(self.settings.value("hotkeys/"+key,key,type=str)),self)
+            self.keys[key]=s
             s.activated.connect(fn)
             self.shortcuts.append(s)
 
+    def studio12(self):
+        if self.task:return self.note("Wait for the current operation or stop it first.")
+        __import__("studio12").open_studio(self)
+
+    def commands(self):
+        import studio8
+        studio8.commands(self)
+
+    def youtube(self):
+        if not self.publisher:
+            from publish import Publisher
+            self.publisher=Publisher(self)
+        self.publisher.show()
+
+    def completed_export(self,path,clip,kind):
+        if self.publisher:self.publisher.exported(path,clip,kind)
+
+    def review_highlights(self,analytics=False):
+        import workbench
+        workbench.review(self,analytics)
+
+    def keys_dialog(self):
+        import workbench
+        workbench.keys_dialog(self)
+
     def build_home(self):
-        page=panel(gap=0)
-        page.addStretch(1)
-        center=panel(page,gap=12,pad=14)
-        center.parentWidget().setFixedWidth(810)
+        from studio_preview import Horizon
+        shell=panel(gap=0,row=True)
+        nav=self.rail=panel(shell,"rail",4,14)
+        nav.parentWidget().setFixedWidth(180)
+        nav.addSpacing(12)
+        nav.addWidget(line("WORKSPACE","tiny"))
+        nav.addSpacing(6)
+        for name,fn in [("Home",self.go_home),("AI Studio",self.studio12),("Highlights",self.review_highlights),("AI Director",self.assist),
+                        ("Game library",lambda:game_lab.open_lab(self)),("Projects",lambda:self.projects.open()),
+                        ("Analytics",lambda:self.review_highlights(True))]:
+            nav.addWidget(button(name,fn,"activeNav" if name=="Home" else "nav"))
+        nav.addSpacing(10)
+        nav.addWidget(line("TOOLS","tiny"))
+        nav.addWidget(button("Post details",lambda:self.studio.open_page(self.studio.posts_tab),"nav"))
+        nav.addWidget(button("Review exports",self.review_saved,"nav"))
+        nav.addWidget(button("Downloads",lambda:self.studio.open_page(self.studio.tabs.count()-1),"nav"))
+
+        nav.addWidget(button("OBS capture",lambda:self.show_page(self.live),"nav"))
+        nav.addStretch()
+        nav.addWidget(button("Shortcuts",self.keys_dialog,"nav"))
+        nav.addWidget(button("Settings",lambda:self.studio.open_page(self.studio.system_tab),"nav"))
+        page=panel(shell,gap=0,weight=1)
+        page.addStretch()
+        center=panel(page,gap=14,pad=20)
+        center.parentWidget().setMaximumWidth(1010)
+        center.parentWidget().setMinimumWidth(800)
         page.setAlignment(center.parentWidget(),Qt.AlignmentFlag.AlignHCenter)
         top=strip(center)
-        top.addWidget(line("New session","heading"))
+        top.addWidget(line("Create highlights","heading"))
+        top.addSpacing(10)
+        top.addWidget(button("AI Studio",self.studio12,"red"))
         top.addStretch()
-        self.resume=button("Resume editing",lambda:self.show_page(self.editor),"flat")
+        self.resume=button("Resume",lambda:self.show_page(self.editor),"outline")
         self.resume.hide()
         top.addWidget(self.resume)
-        top.addWidget(button("OBS capture",lambda:self.show_page(self.live),"outline"))
-        card=panel(center,"drop",7,15)
+        top.addWidget(button("Recover",lambda:self.projects.restore(self.projects.file),"flat"))
+        top.addWidget(button("Dashboard",lambda:__import__("control9").dashboard(self),"flat"))
+        top.addWidget(button("Quick start",self.quickstart,"flat"))
+        card=panel(center,"drop",0,1,True)
         self.drop=card.parentWidget()
-        card.addWidget(Illustration(),0,CENTER)
-        card.addWidget(line("Drop your recording here","title"),0,CENTER)
-        card.addWidget(line("Browse to review clips first, or use Queue to scan and export automatically.","sub"),0,CENTER)
-        card.addSpacing(7)
-        row=strip(card,10)
+        card.setContentsMargins(1,1,1,1)
+        start=panel(card,gap=8,pad=22,weight=6)
+        start.addWidget(line("LOCAL VIDEO","eyebrow"))
+        start.addWidget(line("Drop a recording here","hero"))
+        start.addWidget(line("Find highlights, refine the cut and prepare your post.","heroSub"))
+        start.addSpacing(6)
+        row=strip(start,10)
+        row.addWidget(button("Browse videos",self.browse,"red"))
+        row.addWidget(button("Already trimmed",lambda:self.browse(False),"outline"))
+        row.addWidget(button("Queue files",lambda:self.studio.add_and_show(),"outline"))
         row.addStretch()
-        browse=button("Browse videos",self.browse,"red")
-        browse.setMinimumWidth(139)
-        row.addWidget(browse)
-        row.addWidget(button("Open queue",lambda:self.studio.open_page(0),"outline"))
-        row.addWidget(button("Use trimmed clips",lambda:self.browse(False),"outline"))
+        card.addWidget(Horizon(),5)
+        row=strip(center,12)
+        row.addWidget(line("Game","sub"))
+        self.home_game=combo(games.names())
+        self.home_game.setMinimumWidth(222)
+        row.addWidget(self.home_game,1)
+        row.addWidget(button("Game library",lambda:game_lab.open_lab(self),"outline"))
         row.addStretch()
-        card.addWidget(line("MP4   /   MKV   /   MOV   /   WebM","tiny"),0,CENTER)
-        linkrow=panel(center,"box",9,10,True)
+        row.addWidget(button("Commands",self.commands,"outline"))
+        row.addWidget(button("Add multiple links",self.add_links,"red"))
+        linkrow=panel(center,"box",9,11,True)
         self.link=LinkInput()
         self.link.setClearButtonEnabled(True)
-        self.link.setPlaceholderText("Paste a YouTube or Kick video link to download and scan")
-        self.link.setAccessibleName("YouTube or Kick URL")
+        self.link.setPlaceholderText("Paste YouTube, Twitch or Kick links")
+        self.link.setAccessibleName("YouTube, Twitch or Kick URLs")
         self.link.returnPressed.connect(self.start_import)
+        self.link.multiple.connect(self.add_links)
         linkrow.addWidget(self.link,1)
-        self.download=button("Download && scan",self.start_import,"red")
+        self.download=button("Download && scan",self.start_import,"outline")
         linkrow.addWidget(self.download)
         linkrow.addWidget(button("Recordings",self.recordings_folder,"flat"))
+        prompt=strip(center,10)
+        self.request8=QLineEdit()
+        self.request8.setPlaceholderText("Describe an edit, e.g. make 5 vertical shorts with captions")
+        self.request8.setClearButtonEnabled(True)
+        self.request8.setAccessibleName("AI Director request")
+        self.request8.returnPressed.connect(self.assist)
+        prompt.addWidget(self.request8,1)
+        prompt.addWidget(button("AI Director",self.assist,"outline"))
+        flow=panel(center,"box",10,11,True)
+        flow.addWidget(line("AUTOPILOT","eyebrow"))
+        flow.addWidget(line("Pick the best moments across files and links.","heroSub"),1)
+        flow.addWidget(button("Plan a batch",lambda:__import__("autopilot").dialog(self),"outline"))
+        flow.addWidget(button("Post details",lambda:self.studio.open_page(self.studio.posts_tab),"flat"))
         rec=recent()
         if rec:
             title=strip(center)
-            title.addWidget(line("On this computer","title"))
+            title.addWidget(line("Recent recordings","title"))
             title.addStretch()
             title.addWidget(line("Recordings  /  Videos  /  Downloads","sub"))
             items=panel(center,"box",3,8)
-            for when,size,path in rec:
+            for when,size,path in rec[:2]:
                 row=strip(items,10)
                 row.addSpacing(8)
-                row.addWidget(line("▶","sub"))
+                row.addWidget(line("MP4" if path.suffix.lower()==".mp4" else path.suffix[1:].upper(),"tiny"))
                 name=path.name if len(path.name)<55 else path.name[:46]+"…"+path.suffix
                 open_video=button(name,lambda p=path:self.import_files([p]),"flat")
                 open_video.setToolTip(str(path))
@@ -459,12 +649,17 @@ class RoundSnip(QMainWindow):
                 row.addWidget(line(f"{size_label}     {datetime.fromtimestamp(when):%d %b}","sub"))
                 row.addWidget(button("Open",lambda p=path:self.import_files([p]),"link"))
                 row.addSpacing(10)
-        page.addStretch(2)
-        return page.parentWidget()
+        page.addStretch()
+        return shell.parentWidget()
+
+    def quickstart(self):
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.information(self,"First highlight","1. Choose your game or Auto detect for named recordings.\n2. Browse local videos or add public links to the queue.\n3. Open Highlights to review scores and change the checklist.\n4. Try Auto edit with “Best 3 clips with zoom and titles”.\n5. Preview the final cut before exporting.\n\nUse Studio → Detection for speech, personal learning and game examples.")
 
     def build_editor(self):
         main=panel(pad=18,gap=14,row=True)
         left=panel(main,"box",8,15,weight=10)
+        self.source_panel=left.parentWidget()
         row=strip(left)
         row.addWidget(line("Recording","title"))
         row.addStretch()
@@ -481,10 +676,12 @@ class RoundSnip(QMainWindow):
         row.addWidget(button("Reset feed",self.reset_feed,"small"))
         self.timeline=Timeline()
         self.timeline.seek.connect(self.seek)
+        self.timeline.edge.connect(lambda key,t:getattr(self,key).setValue(t))
+        self.timeline.setToolTip("Drag green handles to trim · double-click to zoom in or out · wheel to nudge 0.1 s")
         left.addWidget(self.timeline)
         row=strip(left)
-        self.play_btn=button("▶",self.play,"small")
-        self.play_btn.setFixedWidth(39)
+        self.play_btn=button("Play",self.play,"small")
+        self.play_btn.setFixedWidth(62)
         row.addWidget(self.play_btn)
         self.clock=line("","time")
         row.addWidget(self.clock)
@@ -514,12 +711,14 @@ class RoundSnip(QMainWindow):
         row=strip(mid)
         row.addWidget(line("Preview","title"))
         row.addStretch()
-        row.addWidget(line("9 : 16","pill"))
+        self.canvas_label=line("9 : 16","pill")
+        row.addWidget(self.canvas_label)
         self.vertical=Monitor(True)
         self.vertical.changed.connect(self.drawn)
         mid.addWidget(self.vertical,1)
-        mid.addWidget(line("1080 × 1920   •   MP4","tiny"),0,CENTER)
-        mid.addWidget(line("Drag to move the kill feed","sub"),0,CENTER)
+        self.canvas_info=line("1080 × 1920   •   MP4","tiny")
+        mid.addWidget(self.canvas_info,0,CENTER)
+        mid.addWidget(button("Preview final cut",lambda:self.projects.preview(),"small"))
         right=panel(main,"box",10,12)
         right.parentWidget().setFixedWidth(304)
         tabs=self.tabs=QTabWidget()
@@ -532,7 +731,7 @@ class RoundSnip(QMainWindow):
         self.summary_tip=line("","sub",True)
         hits.addWidget(self.summary_tip)
         filters=strip(hits)
-        self.filter=combo(["All clips","1K","2K","3K","4K","ACE","Clutch?","Headshot?","Review"])
+        self.filter=combo(["All clips","1K","2K","3K","4K","ACE","Clutch?","Headshot?","Review","Favorites","Reactions","Funny","1 vs N?","Possible fails"])
         self.filter.currentIndexChanged.connect(self.filter_hits)
         filters.addWidget(self.filter,1)
         filters.addWidget(button("Rank",self.rank_hits,"small"))
@@ -545,6 +744,8 @@ class RoundSnip(QMainWindow):
         row.addWidget(self.only_visible)
         row.addStretch()
         self.hits=QListWidget()
+        from PySide6.QtCore import QSize
+        self.hits.setIconSize(QSize(48,27))
         self.hits.currentRowChanged.connect(self.select_clip)
         self.hits.itemChanged.connect(self.check_item)
         self.hits.itemDoubleClicked.connect(lambda _:self.review_cuts())
@@ -555,6 +756,18 @@ class RoundSnip(QMainWindow):
         hits.addWidget(self.options)
         self.wide=QCheckBox("Also save landscape cuts")
         hits.addWidget(self.wide)
+        tools=panel(gap=9)
+        tools.setContentsMargins(0,12,0,0)
+        tabs.addTab(tools.parentWidget(),"Create")
+        self.stats=line("","sub",True)
+        tools.addWidget(self.stats)
+        for title,fn in [("Favorite", "favorite"),("Tag funny moment","funny"),("Correct events","correct"),
+                         ("Select highlights…","pick"),("Arrange montage…","arrange"),("Preview final cut","preview")]:
+            tools.addWidget(button(title,lambda f=fn:getattr(self.projects,f)(),"small"))
+        tools.addWidget(line("Export the top highlights from each recording with the Story style and a montage. Set selection in Studio → Automation.","sub",True))
+        tools.addWidget(button("Auto edit…",self.assist,"outline"))
+        tools.addWidget(button("Create highlights",lambda:self.projects.create(),"red"))
+        tools.addStretch()
         layout=panel(gap=10)
         layout.setContentsMargins(1,14,1,2)
         scroll=QScrollArea()
@@ -617,7 +830,7 @@ class RoundSnip(QMainWindow):
         setup=panel(main,"box",12,24)
         setup.parentWidget().setFixedWidth(500)
         setup.addWidget(line("Local OBS capture","heading"))
-        setup.addWidget(line("Each vertical clip starts six seconds before your first kill and plays continuously through the round result.","sub",True))
+        self.live_game=fieldrow(setup,"Game",combo(["VALORANT","GTA VI","Bookmarks only",*[x for x in games.names() if x not in ("GTA VI","VALORANT",games.AUTO)]]))
         self.obs_info=line("Start the receiver first. In OBS choose Custom, then send your scene with these settings.","sub",True)
         setup.addWidget(self.obs_info)
         self.address=QLineEdit("rtmp://127.0.0.1:19358/live")
@@ -628,10 +841,12 @@ class RoundSnip(QMainWindow):
         setup.addWidget(self.key)
         self.live_cam=fieldrow(setup,"Facecam",combo(["Auto • top","Auto • below","Gameplay only","Last embedded crop"]))
         self.live_min=fieldrow(setup,"Kills per round (min)",integer(1,5,1))
-        setup.addWidget(line("Use a stream with the camera already visible. If no face is found, the clip uses gameplay only.","sub",True))
+        self.live_game.currentTextChanged.connect(lambda x:self.live_min.setEnabled(x=="VALORANT"))
+        setup.addWidget(line("VALORANT uses round detection. Other profiles use activity and HUD examples. Bookmarks save the recent play on the next segment.","sub",True))
         self.live_start=button("Start live clipping",self.begin_live,"red")
         setup.addWidget(self.live_start)
         self.live_note=line("Ready","good",True)
+        setup.addWidget(button("Bookmark recent play",lambda:self.projects.bookmark(),"small"))
         setup.addWidget(self.live_note)
         self.live_files=QListWidget()
         self.live_files.setMaximumHeight(105)
@@ -659,9 +874,12 @@ class RoundSnip(QMainWindow):
             cfg=deepcopy(self.active.layout)
         settings=dict(before=LEAD_IN,after=REACTION,gap=KEEP_GAP,minimum=self.live_min.value(),full_round=True)
         auto=self.live_cam.currentIndex() in [0,1]
+        settings["game12"]=self.live_game.currentText()
+        if settings["game12"]!="VALORANT":cfg.feed_w=0
         self.live_files.clear()
         self.live_note.setText("Connecting…")
-        self.launch("live",lambda emit,s:live.capture(live.OBS,destination,cfg,emit,settings,s,auto))
+        self.bookmarks=queue.SimpleQueue()
+        self.launch("live",lambda emit,s:live.capture(live.OBS,destination,cfg,emit,settings,s,auto,bookmarks=self.bookmarks))
 
     def show_page(self,page):
         self.pages.setCurrentWidget(page)
@@ -723,18 +941,31 @@ class RoundSnip(QMainWindow):
         links.RECORDINGS.mkdir(exist_ok=True)
         self.open_path(links.RECORDINGS)
 
+    def assist(self):
+        import director
+        director.dialog(self,self.request8.text().strip())
+
+    def add_links(self,value=""):
+        if not self.task:intake.bulk(self.studio,value or self.link.text())
+
     def start_import(self):
         if self.task:
             return
         value=self.link.text().strip()
+        if len(value.split())>1 or "/playlist?" in value or "," in value:return self.add_links(value)
         try:
             source=links.parse_link(value)
         except ValueError as exc:
             self.note(str(exc))
             self.link.setFocus()
             return
+        if not extensions.installed("Links") and not __import__("shutil").which("yt-dlp"):
+            self.note("Install the Links ZIP in Studio → System.")
+            self.studio.open_page(self.studio.system_tab)
+            return
         self.note(f"Checking {source.site}…")
-        self.launch("link",lambda emit,stop:links.import_link(value,emit,stop))
+        opts=self.studio.options()
+        self.launch("link",lambda emit,stop:links.import_link(value,emit,stop,options=opts))
 
     def review_saved(self,selected=None):
         folder=Path(selected).parent if selected else self.export_dir
@@ -778,19 +1009,27 @@ class RoundSnip(QMainWindow):
         self.download.setText("Importing…" if self.kind=="link" else "Download && scan")
         self.review_all.setEnabled(not busy and bool(self.current()))
         self.folder_btn.setEnabled(self.kind not in ("export","live"))
-        for w in (self.live_cam,self.live_min):
+        for w in (self.live_cam,self.live_game):
             w.setEnabled(not busy)
+        self.live_min.setEnabled(not busy and self.live_game.currentText()=="VALORANT")
         self.options.setEnabled(not busy and bool(self.active and self.active.doc))
         self.mix_btn.setEnabled(not busy and bool(self.current()))
         count=sum(c["checked"] for r in self.records for c in r.clips)
         self.export_btn.setText(f"Export selected  ({count})")
         self.export_btn.setEnabled(bool(count) and not busy)
         self.status_light.setText({"link":"●  Importing link","live":"●  Live capture"}.get(self.kind,"●  Local processing"))
+        if self.active:
+            clips=self.active.clips
+            seconds=sum(clip_length(c) for c in clips if c["checked"])
+            self.stats.setText(f"{len(clips)} clips · {sum(len(clip_marks(c)) for c in clips)} events · "
+                f"{sum(bool(c.get('clutch') or c.get('opponents')) for c in clips)} possible clutches\n"
+                f"Selected here · {seconds:.1f} s · ~{seconds*1.25:.0f} MB at 10 Mbps before effects")
         self.copy_layout.setEnabled(len(self.records)>1)
         # Keep the batch settings stable while processing a snapshot of checked cuts.
         self.editor.setEnabled(self.kind not in ("export","mix"))
 
     def launch(self,kind,fn):
+        if kind=="scan":self.early=[];self.early_btn.hide()
         if self.task:
             return
         self.kind=kind
@@ -816,6 +1055,10 @@ class RoundSnip(QMainWindow):
         elif kind=="percent":
             self.progress.setRange(0,100)
             self.progress.setValue(value)
+        elif kind=="candidates":
+            self.early=(getattr(self,"early",[])+value)[-300:]
+            self.early_btn.setText(f"Live picks  {len(self.early)}")
+            self.early_btn.show()
         elif kind=="source":
             self.records.append(value)
             self.files.addItem(value.path.name)
@@ -830,7 +1073,20 @@ class RoundSnip(QMainWindow):
                     self.update_controls()
         elif kind=="clips":
             r,doc,clips=value
+            if getattr(self,"library12",None) and r.path in self.library12:
+                clips=self.library12[r.path]
+                r.profile["game"]=clips[0].get("game",r.profile.get("game",""))
             r.doc=doc
+            if r.profile.get("dedup",True):
+                previous=[x for other in self.records if other is not r for x in other.clips if x.get("fingerprint")]
+                for c in clips:
+                    if not c.get("fingerprint"):continue
+                    matches=[x for x in previous if scout.duplicate(c,x,False) and not x.get("duplicate")]
+                    if not matches:continue
+                    if c.get("checked") and all(scout.rank(c)>scout.rank(x) and not x.get("favorite") for x in matches):
+                        for x in matches:x.update(duplicate=True,checked=False)
+                        if self.active is not r and self.active:self.populate()
+                    else:c.update(duplicate=True,checked=False)
             r.clips=clips+[c for c in r.clips if not c["marks"]]
             if r is self.active:
                 self.populate()
@@ -847,6 +1103,7 @@ class RoundSnip(QMainWindow):
             self.live_monitor.set_video(m,cfg)
             self.live_monitor.frame=QImage.fromData(jpg)
             self.live_monitor.update()
+        elif kind=="published_file":self.completed_export(*value)
         elif kind=="saved":
             self.last_saved=value
             self.open_last.show()
@@ -858,6 +1115,7 @@ class RoundSnip(QMainWindow):
 
     def finished(self):
         task,kind=self.task,self.kind
+        if kind=="scan":self.library12=None
         self.task=None
         self.kind=""
         self.state()
@@ -865,11 +1123,35 @@ class RoundSnip(QMainWindow):
         if kind=="scan" and not self.records:
             self.show_page(self.home)
         if task.problem:
+            if kind=="scan":self.auto_plan=None
             self.note(task.problem)
             if kind=="live":
                 self.live_note.setText("Capture ended")
             if task.problem!="Stopped":
                 self.alert(task.problem)
+            return
+        if kind=="autopilot10":
+            if not task.cancel.is_set():
+                sources,skipped,options,recipe=task.result
+                if skipped:self.alert(f"{skipped} link(s) could not be collected. Continuing with {len(sources)} recording(s).")
+                self.auto_plan=(recipe,False)
+                self.import_files(sources,options=options)
+            return
+        if kind=="vision9":
+            __import__("control9").vision_result(self,task.result)
+            return
+        if kind=="compare9":
+            __import__("control9").compare_result(self,task.result)
+            return
+        if kind=="inspect":
+            QMessageBox.information(self,"Video check",task.result)
+            return
+        if kind=="pack":
+            self.studio.pack_status()
+            self.note(task.result+" add-on installed.")
+            return
+        if kind=="restore":
+            self.projects.loaded(task.result)
             return
         if kind=="link":
             if task.cancel.is_set():
@@ -880,6 +1162,7 @@ class RoundSnip(QMainWindow):
             self.import_files([source.path])
             return
         if kind=="scan":
+            self.projects.tick(True)
             count=sum(len(r.clips) for r in self.records)
             self.note(("Stopped" if task.cancel.is_set() else "Ready")+f"   ·   {count} clips from {len(self.records)} recording(s)   ·   Review before exporting")
             if self.active and self.current() is None:
@@ -906,6 +1189,11 @@ class RoundSnip(QMainWindow):
             self.note(self.live_note.text())
         if self.warnings:
             self.alert("\n".join(self.warnings))
+        if kind=="scan" and self.auto_plan:
+            import director
+            recipe,export=self.auto_plan
+            self.auto_plan=None
+            if self.records and not task.cancel.is_set():director.apply(self,recipe,export and not self.warnings)
 
     def browse(self,scan=True):
         if self.task:
@@ -930,6 +1218,12 @@ class RoundSnip(QMainWindow):
     def dropEvent(self,e):
         self.hover(False)
         paths=[Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()]
+        remote=[u.toString() for u in e.mimeData().urls() if not u.isLocalFile()]
+        if len(remote)>1 or (paths and remote):
+            if paths:self.studio.enqueue(paths)
+            self.add_links("\n".join(remote))
+            e.acceptProposedAction()
+            return
         if not paths and e.mimeData().urls() and not self.task:
             self.go_home()
             self.link.setText(e.mimeData().urls()[0].toString())
@@ -939,9 +1233,11 @@ class RoundSnip(QMainWindow):
         self.import_files([p for p in paths if p.suffix.lower() in EXTS])
         e.acceptProposedAction()
 
-    def import_files(self,paths,scan=True):
+    def import_files(self,paths,scan=True,options=None):
         if self.task or not paths:
             return
+        self.projects.tick(True)
+        self.projects.reset()
         self.pause()
         self.active=None
         self.game.setSource(QUrl())
@@ -955,9 +1251,10 @@ class RoundSnip(QMainWindow):
         self.hits.clear()
         self.last_saved=None
         self.tabs.setCurrentIndex(0)
+        self.filter.setCurrentIndex(0)
         self.show_page(self.editor)
         self.note("Opening recording…")
-        profile=self.studio.options()
+        profile=options or self.studio.options()
         self.launch("scan",lambda emit,s:inspect_files(list(dict.fromkeys(paths)),emit,s,scan,preview_folder,profile))
 
     def clear_previews(self):
@@ -970,33 +1267,64 @@ class RoundSnip(QMainWindow):
             return
         self.pause()
         r=self.active=self.records[idx]
-        self.video_label.setText(f"{r.meta['width']} × {r.meta['height']}   ·   {r.meta['fps']:.4g} fps")
+        self.video_label.setText(f"{r.profile.get('game','')}   ·   {r.meta['width']} × {r.meta['height']}")
         for canvas in (self.source,self.vertical):
             canvas.set_video(r.meta,r.layout)
             canvas.frame=QImage.fromData(r.initial)
+        self.timeline.focused=False
         self.timeline.duration=r.meta["duration"]
         self.timeline.levels=r.levels if r.profile.get("wave") else []
         self.timeline.position=0
         self.timeline.update()
         self.pending_seek=None
-        self.game.setSource(QUrl.fromLocalFile(str((r.playback_path or r.path).resolve())))
-        self.game.pause()
+        url=QUrl.fromLocalFile(str((r.playback_path or r.path).resolve()))
+        if self.game.source()!=url:
+            self.game.setSource(url)
+            self.game.pause()
         self.update_controls()
         self.populate()
 
     def now(self):
         return self.game.position()/1000
 
+    def refresh_preview(self,*_):
+        if self.active:
+            self.on_position(self.game.position())
+            self.vertical.update()
+
+    def preview_format(self,*_):
+        fmt=self.studio.fields["format"].currentText()
+        self.vertical.height_px={"1:1":1080,"4:5":1350}.get(fmt,1920)
+        self.canvas_label.setText(fmt if ":" in fmt else "Source")
+        self.canvas_info.setText("Landscape · use final preview" if ":" not in fmt else f"1080 × {self.vertical.height_px}  •  MP4")
+        self.vertical.guides=self.studio.fields["guides"].isChecked()
+        self.vertical.update()
+
+    def preview_image(self,frame,channel):
+        height,fps=insights.PERFORMANCE[self.studio.preview_speed()]
+        now=time.monotonic()
+        if self.game.isPlaying() and now-self.projects.last_frame.get(channel,-1)<.95/fps:return None
+        self.projects.last_frame[channel]=now
+        image=frame.toImage()
+        if image.height()>height:image=image.scaledToHeight(height,Qt.FastTransformation)
+        return image
+
     def game_frame(self,frame):
         if frame.isValid() and self.active:
-            image=frame.toImage()
-            if not image.isNull():
+            image=self.preview_image(frame,"game")
+            if image is not None and not image.isNull():
                 self.source.frame=self.vertical.frame=image
+                if self.current() and abs(self.now()-self.current()["start"])<.5:
+                    item=self.hits.item(self.active.selected)
+                    if item and item.icon().isNull():
+                        with QSignalBlocker(self.hits):item.setIcon(QIcon(QPixmap.fromImage(image.scaledToWidth(96))))
                 self.redraw()
 
     def web_frame(self,frame):
         if frame.isValid():
-            self.vertical.camera=frame.toImage()
+            image=self.preview_image(frame,"web")
+            if image is None:return
+            self.vertical.camera=image
             self.vertical.update()
 
     def camera_loaded(self,status):
@@ -1009,7 +1337,7 @@ class RoundSnip(QMainWindow):
         self.vertical.update()
 
     def play_state(self,state):
-        self.play_btn.setText("Ⅱ" if state==QMediaPlayer.PlaybackState.PlayingState else "▶")
+        self.play_btn.setText("Pause" if state==QMediaPlayer.PlaybackState.PlayingState else "Play")
 
     def media_changed(self,status):
         if status in (QMediaPlayer.MediaStatus.LoadedMedia,QMediaPlayer.MediaStatus.BufferedMedia):
@@ -1024,6 +1352,13 @@ class RoundSnip(QMainWindow):
             return
         t=pos/1000
         c=self.current()
+        style=self.studio.fields
+        marks=clip_marks(c) if c else []
+        self.vertical.guides=style["guides"].isChecked()
+        self.vertical.punch=style["zoom"].isChecked() and any(m-.38<=t<=m+.52 for m in marks)
+        self.vertical.reaction=bool(style["dynamic"].isChecked() and marks and marks[-1]+.18<t<marks[-1]+2.38)
+        self.vertical.count=sum(m<=t for m in marks) if style["counter"].isChecked() and any(m<=t<m+2 for m in marks) else 0
+        self.vertical.brand=creator.clean(style["brand"].text())
         self.vertical.show_feed=not c or self.source.tool=="feed" or show_feed(c,t)
         self.clock.setText(f"{stamp(t)}  /  {stamp(self.active.meta['duration'])}")
         self.timeline.position=t
@@ -1087,16 +1422,25 @@ class RoundSnip(QMainWindow):
     def summary_text(self,c):
         n=len(clip_marks(c))
         tag="ACE" if n>=5 else f"{n}K" if n else "Peak" if "peak" in c else "Cut"
-        if c.get("clutch"):tag+="  CL?"
+        if c.get("event"):tag=(tag+" " if n else "")+c["event"][:14]
+        if c.get("opponents"):tag+=f" 1v{c['opponents']}"+(" CL?" if c.get("clutch") else "?")
+        elif c.get("clutch"):tag+="  CL?"
+        if c.get("reaction"):tag+=" Reaction?"
+        if c.get("favorite"):tag="Fav "+tag
+        if c.get("funny"):tag+=" Fun"
+        if c.get("fail"):tag="Fail?"
         if c.get("confidence",1)<.7:tag+="  ?"
+        score=f"{c['score']}  " if "score" in c else ""
+        if c.get("duplicate"):tag+=" · Repeat"
+        if c.get("excluded"):tag+=" · "+c["excluded"]
         if c.get("round"):
-            return f" M{c['match']} R{c['round']:02d}   ·   {tag}    {stamp(c['start'])}    {clip_length(c):.1f}s"
-        return f" {tag}    {stamp(c['start'])} – {stamp(c['end'])}    {clip_length(c):.1f}s"
+            return score+f" M{c['match']} R{c['round']:02d}   ·   {tag}    {stamp(c['start'])}    {clip_length(c):.1f}s"
+        return score+f" {tag}    {stamp(c['start'])} – {stamp(c['end'])}    {clip_length(c):.1f}s"
 
     def rank_hits(self):
         if not self.active:return
         personal=self.studio.options().get("personal")
-        self.active.clips.sort(key=lambda c:(-automation.predicted(c) if personal else -c.get("rank",0),c["start"]))
+        self.active.clips.sort(key=lambda c:(-automation.predicted(c) if personal else -scout.rank(c),c["start"]))
         self.active.selected=0
         self.populate()
 
@@ -1104,13 +1448,17 @@ class RoundSnip(QMainWindow):
         self.only_visible.setVisible(self.filter.currentIndex()!=0)
         if not self.active:return
         mode=self.filter.currentIndex()
+        event=self.filter.currentData()
         for i,c in enumerate(self.active.clips):
             item=self.hits.item(i)
             if not item:continue
             n=len(clip_marks(c))
             visible=(mode==0 or (1<=mode<=4 and n==mode) or (mode==5 and n>=5) or
                     (mode==6 and c.get("clutch")) or (mode==7 and c.get("heads")) or
-                    (mode==8 and c.get("confidence",1)<.7))
+                    (mode==8 and c.get("confidence",1)<.7) or (mode==9 and c.get("favorite")) or
+                    (mode==10 and c.get("reaction")) or (mode==11 and c.get("funny")) or (mode==12 and c.get("opponents")) or (mode==13 and c.get("fail")))
+            if event:visible=c.get("event")==event or event in c.get("also",[])
+            visible=bool(visible)
             item.setHidden(not visible)
         shown=[i for i in range(self.hits.count()) if not self.hits.item(i).isHidden()]
         self.only_visible.setEnabled(bool(shown))
@@ -1121,16 +1469,28 @@ class RoundSnip(QMainWindow):
         r=self.active
         if not r:
             return
+        with QSignalBlocker(self.filter):
+            tag=self.filter.currentData()
+            while self.filter.count()>14:self.filter.removeItem(14)
+            events={item for c in r.clips for item in [c.get("event"),*c.get("also",[])] if item}
+            for name in sorted(events):self.filter.addItem(name,name)
+            if tag:self.filter.setCurrentIndex(max(0,self.filter.findData(tag)))
         with QSignalBlocker(self.hits):
             self.hits.clear()
             for c in r.clips:
                 item=QListWidgetItem(self.summary_text(c))
                 item.setCheckState(CHECK if c["checked"] else Qt.CheckState.Unchecked)
                 item.setToolTip("Kills   "+"  ·  ".join(map(stamp,clip_marks(c))) if c["marks"] else "Manual cut")
+                if c.get("reason"):item.setToolTip(c["reason"])
+                if c.get("also"):item.setToolTip(item.toolTip()+" · "+", ".join(sorted(set(c["also"]))))
+                if c.get("detection") is not None:
+                    item.setToolTip(item.toolTip()+f"\nDetection evidence {c['detection']}/100")
                 if c.get("partial"):
                     item.setToolTip(item.toolTip()+"\nReplay skips ahead or ends before the result.")
                 if "confidence" in c:
                     item.setToolTip(item.toolTip()+f"\nEvidence score {c['confidence']:.0%} · {c['heads']} possible headshots\n"+c["evidence"])
+                if "score" in c:
+                    item.setToolTip(f"Highlight {c['score']}/100   ·   "+c.get("why","")+"\n"+item.toolTip())
                 self.hits.addItem(item)
             if r.clips:
                 r.selected=clamp(r.selected,0,len(r.clips)-1)
@@ -1157,6 +1517,8 @@ class RoundSnip(QMainWindow):
                 tip="No round markers for these kills. Nearby kills are grouped by time."
         if r.message:
             tip="Scan failed. You can still trim manually."
+        elif r.clips and r.profile.get("game") not in (*games.NATIVE,None):
+            tip="Activity suggestions and matched examples. Hover to see the evidence."
         elif not r.clips:
             tip="Review the recording or add a manual cut." if r.doc else "Searching the original kill feed."
         self.summary_tip.setText(tip)
@@ -1221,6 +1583,7 @@ class RoundSnip(QMainWindow):
         i=self.hits.row(item)
         if self.active and 0<=i<len(self.active.clips):
             self.active.clips[i]["checked"]=item.checkState()==CHECK
+            self.active.clips[i]["reviewed"]=True
             self.state()
 
     def check_visible(self):
@@ -1301,7 +1664,7 @@ class RoundSnip(QMainWindow):
         cfg=self.active.layout
         if kind=="move":
             cfg.feed_x,cfg.feed_y=value
-            x,y,_,_=cfg.geometry(self.active.meta)["inset"]
+            x,y,_,_=cfg.geometry(self.active.meta,self.vertical.height_px)["inset"]
             cfg.feed_x,cfg.feed_y=x,y
         elif kind=="camera":
             cfg.camera=value
@@ -1433,19 +1796,25 @@ class RoundSnip(QMainWindow):
         self.redraw()
 
     def mix_audio(self):
-        if not self.active:
-            return
+        # Never mutate QAudioOutput while Qt's decoder is emitting mediaStatusChanged.
+        self.mix_timer.start(25)
+
+    def apply_mix(self):
+        if not self.active or not self.isVisible():return
         cfg=self.active.layout
-        base=len(self.active.meta["audio"])
+        base=len(self.active.meta.get("audio",[]))
         for player,out,offset in [(self.game,self.audio,0),(self.webcam,self.web_audio,base)]:
-            out.setMuted(True)
+            if player.source().isEmpty() or player.mediaStatus()==QMediaPlayer.LoadingMedia:continue
+            muted=True
+            tracks=len(player.audioTracks())
             for num,volume in [(cfg.audio,cfg.game_volume),(cfg.mic,cfg.mic_volume)]:
-                if 0<=num-offset<len(player.audioTracks()) and volume:
-                    if player.activeAudioTrack()!=num-offset:
-                        player.setActiveAudioTrack(num-offset)
-                    out.setVolume(min(1,volume/100))
-                    out.setMuted(False)
+                if 0<=num-offset<tracks and volume:
+                    if player.activeAudioTrack()!=num-offset:player.setActiveAudioTrack(num-offset)
+                    target=min(1,volume/100)
+                    if abs(out.volume()-target)>.001:out.setVolume(target)
+                    muted=False
                     break
+            if out.isMuted()!=muted:out.setMuted(muted)
 
     def apply_all(self):
         r=self.active
@@ -1483,12 +1852,14 @@ class RoundSnip(QMainWindow):
         self.note("Rendering up to six seconds to check sync and audio…")
         self.launch("mix",preview)
 
-    def export(self):
+    def export(self,auto=False):
         if self.task or self.pages.currentWidget()!=self.editor:
             return
         self.pause()
         profile=self.studio.options()
-        jobs=[(r.path,r.meta,deepcopy(r.layout),deepcopy(c),wide) for r in self.records
+        if auto:profile.update(creator.STYLES["Story"],montage=True)
+        also_wide=self.wide.isChecked()
+        jobs=[(r.path,r.meta,deepcopy(r.layout),dict(deepcopy(c),game=c.get("game") or r.profile.get("game","")),wide) for r in self.records
               for c in r.clips if c["checked"] for wide in ([False,True] if self.wide.isChecked() and
                     profile.get("format")!="Original landscape" else [False])]
         if not jobs:
@@ -1499,27 +1870,47 @@ class RoundSnip(QMainWindow):
         def execute(emit,stop):
             made=skipped=0
             rendered=[]
+            settings=profile.copy()
+            if sum(not j[-1] for j in jobs)>1 and settings.get("montage") and (settings.get("continuous") or settings.get("beat") or settings.get("narration")):settings["music"]=""
             for i,(path,meta,cfg,c,wide) in enumerate(jobs):
                 if stop.is_set():
                     raise Cancelled()
                 emit("status",f"Rendering {i+1} / {len(jobs)}   ·   {path.name[:52]}")
                 try:
-                    out,ok=editing.deliver(path,meta,cfg,c,destination,profile,
+                    out,ok=editing.deliver(path,meta,cfg,c,destination,settings,
                               lambda pct:emit("percent",round(100*(i+pct)/len(jobs))),stop,wide)
                     made+=int(ok)
                     skipped+=int(not ok)
                     if not wide:rendered.append(out)
                     emit("saved",out)
+                    if ok:emit("published_file",(out,dict(c),"Clip"))
+                    if not wide:
+                        for variant in __import__("intelligence").variants(settings):
+                            if variant["format"]=="Original landscape" and also_wide:continue
+                            emit("status","Rendering extra version · "+variant["format"])
+                            extra,success=editing.deliver(path,meta,cfg,c,destination,variant,None,stop)
+                            made+=int(success)
+                            skipped+=int(not success)
+                            emit("saved",extra)
                 except Cancelled:
                     raise
                 except Exception as exc:
                     emit("warning",f"{path.name}  {stamp(c['start'])}   {exc}")
             if profile.get("montage") and len(rendered)>1:
                 emit("status","Building montage…")
-                out=editing.montage(rendered,destination,stop,lambda f:emit("percent",round(f*100)))
+                prior=set(Path(destination).glob("*.mp4"))
+                out=editing.montage(rendered,destination,stop,lambda f:emit("percent",round(f*100)),profile)
                 emit("saved",out)
+                if out not in prior:emit("published_file",(out,dict(_copy10=profile.get("_montage10",{})),"Montage"))
             return made,skipped
         self.launch("export",execute)
+
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if (event.type()==QEvent.WindowStateChange and self.isMinimized() and hasattr(self,"studio")
+            and self.studio.fields["tray"].isChecked() and QSystemTrayIcon.isSystemTrayAvailable()):
+            self.studio.tray.show()
+            QTimer.singleShot(0,self.hide)
 
     def closeEvent(self,event):
         if self.studio.busy_on_close():
@@ -1531,6 +1922,12 @@ class RoundSnip(QMainWindow):
             self.note("Stopping safely. Close again when processing finishes.")
             event.ignore()
             return
+        if self.publisher and not self.publisher.close():
+            self.note("Stopping YouTube activity. Close again when the transfer pauses.")
+            event.ignore()
+            return
+        self.projects.tick(True)
+        self.mix_timer.stop()
         self.game.stop()
         self.game.setSource(QUrl())
         self.webcam.stop()
@@ -1539,10 +1936,13 @@ class RoundSnip(QMainWindow):
 
 
 def create_app():
-    app=QApplication.instance() or QApplication(sys.argv)
+    existing=QApplication.instance()
+    if existing and existing.property("roundsnip_ready"):return existing
+    app=existing or QApplication(sys.argv)
+    app.setProperty("roundsnip_ready",True)
     if os.name=="nt":
         from PySide6.QtGui import QFontDatabase
-        for font in ("arial.ttf","arialbd.ttf"):
+        for font in ("arial.ttf","arialbd.ttf","Nirmala.ttf","NirmalaB.ttf"):
             QFontDatabase.addApplicationFont(str(Path(os.getenv("WINDIR","C:/Windows"))/"Fonts"/font))
     app.setApplicationName("RoundSnip")
     app.setStyle("Fusion")

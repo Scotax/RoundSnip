@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import clipper
 from studio_media import Cancelled
 
-VERSION="3.0.0"
+VERSION="13.0.0"
 
 def latest(repo,stop):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}",repo):
@@ -20,7 +20,11 @@ def latest(repo,stop):
     version=tag.lstrip("v")
     if tuple(map(int,version.split(".")))<=tuple(map(int,VERSION.split("."))):return None
     filename=f"RoundSnip-{version}-Windows-x64.zip"
-    asset=next((a for a in data["assets"] if a["name"]==filename),None)
+    available={a["name"]:a for a in data["assets"]}
+    # Prefer a version-specific code patch if the publisher supplied one.
+    choices=[f"RoundSnip-{VERSION}-to-{version}-patch.zip",filename[:-3]+"7z",filename]
+    filename=next((n for n in choices if n in available),filename)
+    asset=available.get(filename)
     if not asset:raise ValueError(f"Release {tag} has no {filename}.")
     digest=asset.get("digest") or ""
     if not re.fullmatch(r"sha256:[0-9a-f]{64}",digest):raise ValueError("This release lacks a SHA-256 digest.")

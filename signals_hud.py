@@ -14,13 +14,13 @@ def save(file,data):
     try:
         file.parent.mkdir(parents=True,exist_ok=True)
         tmp=file.with_name(uuid.uuid4().hex+".tmp")
-        tmp.write_text(json.dumps(data),encoding="utf8")
+        tmp.write_text(json.dumps(data,separators=(",",":")),encoding="utf8")
         tmp.replace(file)
     except OSError:pass
 
 def blocks(args,size,stop):
     with tempfile.TemporaryFile() as errors, sp.Popen([FF,"-v","error","-nostdin",*args,"pipe:1"],
-            stdout=sp.PIPE,stderr=errors,creationflags=HIDDEN) as proc:
+            stdout=sp.PIPE,stderr=errors,creationflags=HIDDEN|acceleration.priority()) as proc:
         try:
             while True:
                 if stop and stop.is_set():raise Cancelled()
@@ -32,6 +32,27 @@ def blocks(args,size,stop):
                 raise RuntimeError(errors.read().decode(errors="replace")[-400:])
         finally:
             if proc.poll() is None:proc.kill()
+
+def combine(path,meta,args,size,stop,segment=None):
+    """Cache audio from the same input pass as visual analysis, with bounded scratch space."""
+    levels=clipper.RUNTIME/"signals"/(key(path,["pcm9",*segment] if segment else ["levels2",0])+".json")
+    if not meta["audio"] or levels.exists() or (not segment and meta["duration"]>10800):
+        yield from blocks(args,size,stop)
+        return
+    with tempfile.TemporaryDirectory() as td:
+        raw=Path(td)/"levels.pcm"
+        offset=args.index("-i")+2
+        args=args[:offset]+(["-t",str(segment[1])] if segment else [])+["-map","0:a:0","-vn","-ac","1","-ar","8000","-f","s16le",str(raw)]+args[offset:]
+        yield from blocks(args,size,stop)
+        values=[]
+        with raw.open("rb") as f:
+            while buf:=f.read(160000):
+                if stop and stop.is_set():raise Cancelled()
+                x=np.frombuffer(buf,np.int16).astype(np.float32)
+                if len(x)<800:break
+                z=x[:len(x)//800*800].reshape(-1,800)
+                values.extend(np.round(np.sqrt(np.mean(z*z,axis=1))).astype(int).tolist())
+        save(levels,values)
 
 def waveform(path,meta,stop=None,track=0):
     if not meta["audio"]:return []
@@ -95,26 +116,29 @@ def headshot(band):
     return cv2.minMaxLoc(cv2.matchTemplate((band>205).astype(np.uint8),template,cv2.TM_CCOEFF_NORMED))[1]>.505
 
 def inspect_hud(path,meta,username,stop,emit):
-    file=clipper.RUNTIME/"signals"/(key(path,["hud5",username])+".json")
+    file=clipper.RUNTIME/"signals"/(key(path,["hud7",username])+".json")
     try:return json.loads(file.read_text())
     except (ValueError,OSError):pass
     refs=name_templates(username)
     decoder=[] if acceleration.choice=="CPU" else ["-hwaccel","auto"]
-    graph=("fps=4:start_time=0,scale=1920:1080,format=gray,split=4[a][b][c][d];"
+    graph=("fps=4:start_time=0,scale=1920:1080,format=gray,split=6[a][b][c][d][e][q];"
            "[a]crop=600:248:1316:84[f];[b]crop=180:180:870:766[m];"
            "[c]crop=342:100:789:164[r];[d]scale=128:72[g];"
-           "[f][m][r][g]xstack=inputs=4:layout=0_0|0_248|180_248|180_348:fill=black")
-    args=[*decoder,"-i",str(path),"-an","-filter_complex",graph,"-pix_fmt","gray","-f","rawvideo"]
+           "[e]crop=260:46:548:22[left];[q]crop=260:46:1112:22[right];"
+           "[f][m][r][g][left][right]xstack=inputs=6:layout=0_0|0_248|180_248|180_348|0_428|260_428:fill=black[stack]")
+    args=[*decoder,"-i",str(path),"-an","-filter_complex",graph,"-map","[stack]","-pix_fmt","gray","-f","rawvideo"]
     tracker=replay_hud.Tracker()
-    info=dict(medals=[],clutches=[],heads=[],motion=[])
+    from insights import alive
+    info=dict(medals=[],clutches=[],heads=[],motion=[],teams=[])
     before=None
-    for i,buf in enumerate(blocks(args,600*428,stop)):
-        if len(buf)!=600*428:break
+    for i,buf in enumerate(combine(path,meta,args,600*474,stop)):
+        if len(buf)!=600*474:break
         t=i/4
         if i%8==0:
             emit("status",f"Checking medals and HUD   ·   {int(t)} / {int(meta['duration'])} s")
             emit("percent",min(100,round(100*t/meta["duration"])))
-        f=np.frombuffer(buf,np.uint8).reshape(428,600)
+        f=np.frombuffer(buf,np.uint8).reshape(474,600)
+        info['teams'].append([t,alive(f[428:,:260]),alive(f[428:,260:520])])
         if medal(f[248:428,:180]):info["medals"].append(t)
         if clutch(f[248:348,180:522]):info["clutches"].append(t)
         small=f[348:420,180:308]
@@ -164,6 +188,7 @@ def apply(doc,signals,levels,player=False):
         confidence=min(.99,confidence+.16*seen+.08*has_audio+.1*named)
         event.update(medal=seen,burst=has_audio,named=named,confidence=round(confidence,2),
                      head=near(signals.get("heads",[]),t,0,.75) and not near(signals.get("heads",[]),t,-.75,-.25))
+    doc["teams"]=signals.get("teams",[])
     doc["clutches"]=signals.get("clutches",[])
     doc["motion"]=signals.get("motion",[])
     return doc
@@ -177,9 +202,12 @@ def enrich(clips,doc):
         c["heads"]=sum(e.get("head",False) for e in hits)
         c["ace"]=count>=5 and bool(c.get("round"))
         c["clutch"]=sum(c["end"]-5<=t<=c["end"]+.4 for t in doc.get("clutches",[]))>=2
+        from insights import duel
+        n=duel(doc.get("teams",[]),c["start"],c["end"])
+        if n:c["opponents"]=n
         c["evidence"]=", ".join(f"{sum(bool(e.get(k)) for e in hits)} {label}" for k,label in
                             [("medal","medals"),("named","name matches"),("burst","sound peaks")])
-        c["rank"]=round(12*count+15*c["ace"]+16*c["clutch"]+5*c["heads"]+10*c["confidence"])
+        c["rank"]=round(12*count+3*n+15*c["ace"]+16*c["clutch"]+5*c["heads"]+10*c["confidence"])
     return clips
 
 def action_peaks(levels,seconds):
